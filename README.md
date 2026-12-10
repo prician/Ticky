@@ -8,6 +8,7 @@ Ticky: Run Metronome
 ## 产品文档
 
 - [MVP PRD](docs/prd/mvp.md)
+- [MVP UI 设计方案](docs/design/mvp-ui.md)
 - [领域词汇表](GLOSSARY.md)
 - [设备测试矩阵](docs/device-matrix.md)
 - [二期规划](docs/backlog.md)
