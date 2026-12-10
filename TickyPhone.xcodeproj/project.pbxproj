@@ -1,0 +1,491 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 46;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		2ED7784335EB8CACA6594799 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B2E84698019F0D90CB8B8DF8 /* Foundation.framework */; };
+		488092AC70BC4C4E83DE5666 /* TickyPhoneAudio in Frameworks */ = {isa = PBXBuildFile; productRef = B6CEABA57A35CCE37D0FEFB9 /* TickyPhoneAudio */; };
+		6680FBECA0525404E632E4F3 /* TickyPhoneUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 63EB04835FA872FDBC48BC9D /* TickyPhoneUITests.swift */; };
+		B9619C2867DEE991B3D8CE7B /* TickyCore in Frameworks */ = {isa = PBXBuildFile; productRef = E1DC1D6116315EF641D44FA5 /* TickyCore */; };
+		D9137AEEE9E5BD450837EB71 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B2E84698019F0D90CB8B8DF8 /* Foundation.framework */; };
+		EBCBDF94A18EEF2C8F735610 /* TickyPhoneApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = B749C5FF5614DCEE898E7355 /* TickyPhoneApp.swift */; };
+		A1B2C3D4E5F60718293A4B5C /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5D /* Theme.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		467150FDD684ECE99E32040A /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = F0E2EB3C3A30957F7924223D /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = F664E43BDCF8A4D3C6AE9DFA;
+			remoteInfo = TickyPhone;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		172FB805CEB3F07DC25A9D6F /* TickyPhone.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; name = TickyPhone.app; path = TickyPhone.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		6251DB65029859DB026EB051 /* TickyPhoneUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TickyPhoneUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		63EB04835FA872FDBC48BC9D /* TickyPhoneUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TickyPhoneUITests.swift; sourceTree = "<group>"; };
+		B2E84698019F0D90CB8B8DF8 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS14.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
+		B749C5FF5614DCEE898E7355 /* TickyPhoneApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TickyPhoneApp.swift; sourceTree = "<group>"; };
+		FEBF15ACB42A8BCFF68077D5 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A4B5D /* Theme.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		20150F4B04FCFFF4ADB941D4 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D9137AEEE9E5BD450837EB71 /* Foundation.framework in Frameworks */,
+				B9619C2867DEE991B3D8CE7B /* TickyCore in Frameworks */,
+				488092AC70BC4C4E83DE5666 /* TickyPhoneAudio in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A7258D400DF6C119168EE4D4 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				2ED7784335EB8CACA6594799 /* Foundation.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		1DF359EF588C08A6A658685D /* iOS */ = {
+			isa = PBXGroup;
+			children = (
+				B2E84698019F0D90CB8B8DF8 /* Foundation.framework */,
+			);
+			name = iOS;
+			sourceTree = "<group>";
+		};
+		75A4F1842E32951094948A3C /* PhoneUITests */ = {
+			isa = PBXGroup;
+			children = (
+				63EB04835FA872FDBC48BC9D /* TickyPhoneUITests.swift */,
+			);
+			name = PhoneUITests;
+			path = PhoneUITests;
+			sourceTree = "<group>";
+		};
+		A1B2C3D4E5F60718293A4B5E /* App */ = {
+			isa = PBXGroup;
+			children = (
+				A1B2C3D4E5F60718293A4B5D /* Theme.swift */,
+			);
+			name = App;
+			path = App;
+			sourceTree = "<group>";
+		};
+		8E19B2BE85FC9BBC5A9CD108 /* Phone */ = {
+			isa = PBXGroup;
+			children = (
+				B749C5FF5614DCEE898E7355 /* TickyPhoneApp.swift */,
+				FEBF15ACB42A8BCFF68077D5 /* Info.plist */,
+			);
+			name = Phone;
+			path = Phone;
+			sourceTree = "<group>";
+		};
+		A8DEDEF5D3B660A2A1E879A6 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				1DF359EF588C08A6A658685D /* iOS */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		E99C8BCA03CDD1C9B3FA5366 = {
+			isa = PBXGroup;
+			children = (
+				FE13B5F3C22A03CE73D33A15 /* Products */,
+				A8DEDEF5D3B660A2A1E879A6 /* Frameworks */,
+				8E19B2BE85FC9BBC5A9CD108 /* Phone */,
+				A1B2C3D4E5F60718293A4B5E /* App */,
+				75A4F1842E32951094948A3C /* PhoneUITests */,
+			);
+			sourceTree = "<group>";
+		};
+		FE13B5F3C22A03CE73D33A15 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				172FB805CEB3F07DC25A9D6F /* TickyPhone.app */,
+				6251DB65029859DB026EB051 /* TickyPhoneUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		EA758E9B34C9AC5B00E47C5F /* TickyPhoneUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 51F66441217D88BB6FF92B66 /* Build configuration list for PBXNativeTarget "TickyPhoneUITests" */;
+			buildPhases = (
+				5F354A4D2F7F896E20583896 /* Sources */,
+				A7258D400DF6C119168EE4D4 /* Frameworks */,
+				3A7BD36B41CCB50F814EC406 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				B9DCEA94E8E714E100A153F7 /* PBXTargetDependency */,
+			);
+			name = TickyPhoneUITests;
+			productName = TickyPhoneUITests;
+			productReference = 6251DB65029859DB026EB051 /* TickyPhoneUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		F664E43BDCF8A4D3C6AE9DFA /* TickyPhone */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 2B1F6B295F3E32ADCECF1787 /* Build configuration list for PBXNativeTarget "TickyPhone" */;
+			buildPhases = (
+				C497C9B0261CBB6D3AFC01DC /* Sources */,
+				20150F4B04FCFFF4ADB941D4 /* Frameworks */,
+				23202ABA8A7EDE12573B4F32 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = TickyPhone;
+			packageProductDependencies = (
+				E1DC1D6116315EF641D44FA5 /* TickyCore */,
+				B6CEABA57A35CCE37D0FEFB9 /* TickyPhoneAudio */,
+			);
+			productName = TickyPhone;
+			productReference = 172FB805CEB3F07DC25A9D6F /* TickyPhone.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		F0E2EB3C3A30957F7924223D /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				LastSwiftUpdateCheck = 2700;
+				LastUpgradeCheck = 2700;
+			};
+			buildConfigurationList = 6F680C6247FC3F25CCD1C695 /* Build configuration list for PBXProject "TickyPhone" */;
+			compatibilityVersion = "Xcode 3.2";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = E99C8BCA03CDD1C9B3FA5366;
+			packageReferences = (
+				A190800DF0147D287202129C /* XCLocalSwiftPackageReference "LocalSwiftPackageReference" */,
+			);
+			productRefGroup = FE13B5F3C22A03CE73D33A15 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				F664E43BDCF8A4D3C6AE9DFA /* TickyPhone */,
+				EA758E9B34C9AC5B00E47C5F /* TickyPhoneUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		23202ABA8A7EDE12573B4F32 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		3A7BD36B41CCB50F814EC406 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		5F354A4D2F7F896E20583896 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				6680FBECA0525404E632E4F3 /* TickyPhoneUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C497C9B0261CBB6D3AFC01DC /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				EBCBDF94A18EEF2C8F735610 /* TickyPhoneApp.swift in Sources */,
+				A1B2C3D4E5F60718293A4B5C /* Theme.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		B9DCEA94E8E714E100A153F7 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = TickyPhone;
+			target = F664E43BDCF8A4D3C6AE9DFA /* TickyPhone */;
+			targetProxy = 467150FDD684ECE99E32040A /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		0407F95C451F913824080302 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		0CB74A421791CF759F5DC682 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.ticky.Ticky.iphone.uitests;
+				PRODUCT_NAME = TickyPhoneUITests;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = TickyPhone;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		5772D6BCEC08DF6BA6212692 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		6FC6410AAD0417BAE05F0DCA /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.ticky.Ticky.iphone.uitests;
+				PRODUCT_NAME = TickyPhoneUITests;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = TickyPhone;
+			};
+			name = Debug;
+		};
+		AF29178F05FFB053D9B0EED7 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Phone/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.ticky.Ticky.iphone;
+				PRODUCT_NAME = TickyPhone;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		FF68E5DF5CB328B8C1A08B1E /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Phone/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.ticky.Ticky.iphone;
+				PRODUCT_NAME = TickyPhone;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		2B1F6B295F3E32ADCECF1787 /* Build configuration list for PBXNativeTarget "TickyPhone" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AF29178F05FFB053D9B0EED7 /* Release */,
+				FF68E5DF5CB328B8C1A08B1E /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		51F66441217D88BB6FF92B66 /* Build configuration list for PBXNativeTarget "TickyPhoneUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				0CB74A421791CF759F5DC682 /* Release */,
+				6FC6410AAD0417BAE05F0DCA /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		6F680C6247FC3F25CCD1C695 /* Build configuration list for PBXProject "TickyPhone" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				0407F95C451F913824080302 /* Debug */,
+				5772D6BCEC08DF6BA6212692 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		A190800DF0147D287202129C /* XCLocalSwiftPackageReference "LocalSwiftPackageReference" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = .;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		B6CEABA57A35CCE37D0FEFB9 /* TickyPhoneAudio */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A190800DF0147D287202129C /* XCLocalSwiftPackageReference "LocalSwiftPackageReference" */;
+			productName = TickyPhoneAudio;
+		};
+		E1DC1D6116315EF641D44FA5 /* TickyCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A190800DF0147D287202129C /* XCLocalSwiftPackageReference "LocalSwiftPackageReference" */;
+			productName = TickyCore;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = F0E2EB3C3A30957F7924223D /* Project object */;
+}
