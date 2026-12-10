@@ -1,2 +1,15 @@
 # Ticky
-超慢跑节拍器
+
+Ticky：超慢跑节拍器  
+Ticky: Run Metronome
+
+以 Apple Watch 为核心的超慢跑节拍器 MVP。
+
+## 产品文档
+
+- [MVP PRD](docs/prd/mvp.md)
+- [领域词汇表](GLOSSARY.md)
+- [设备测试矩阵](docs/device-matrix.md)
+- [二期规划](docs/backlog.md)
+- [ADR 0001：后台音频机制](docs/adr/0001-background-audio-mechanism.md)
+- [ADR 0002：双音频路由与设备分类](docs/adr/0002-dual-audio-route-device-classes.md)
