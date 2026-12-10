@@ -64,6 +64,33 @@ public final class WatchAudioPlaybackService: AudioPlaybackService {
         }
     }
 
+    public func pause() throws {
+        guard isPlaying else { return }
+        player?.pause()
+    }
+
+    public func resume() throws {
+        guard isPlaying, let player else { return }
+        if !player.isPlaying {
+            player.play()
+        }
+    }
+
+    public func stop() throws {
+        guard isPlaying else { return }
+
+        player?.stop()
+        engine?.stop()
+        try? AVAudioSession.sharedInstance().setActive(
+            false,
+            options: .notifyOthersOnDeactivation
+        )
+
+        player = nil
+        engine = nil
+        isPlaying = false
+    }
+
     private static func makeContinuousTickBuffer(
         sampleRate: Double,
         bpm: BPM,

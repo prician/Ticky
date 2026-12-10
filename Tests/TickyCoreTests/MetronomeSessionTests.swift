@@ -191,20 +191,238 @@ final class MetronomeSessionTests: XCTestCase {
         XCTAssertEqual(session.state, .playing)
         XCTAssertEqual(audio.startedBPMs.map(\.value), [180])
     }
+
+    func test完整节拍会话可经历播放暂停继续和结束() throws {
+        let audio = AudioPlaybackServiceSpy()
+        let storage = BPMStorageSpy()
+        let session = MetronomeSession(
+            audioPlaybackService: audio,
+            bpmStorage: storage
+        )
+
+        session.start()
+        XCTAssertEqual(session.state, .playing)
+
+        try session.pause()
+        XCTAssertEqual(session.state, .paused)
+
+        try session.resume()
+        XCTAssertEqual(session.state, .playing)
+
+        try session.end()
+        XCTAssertEqual(session.state, .idle)
+    }
+
+    func test暂停会立即暂停音频且保持BPM() throws {
+        let audio = AudioPlaybackServiceSpy()
+        let storage = BPMStorageSpy()
+        let session = MetronomeSession(
+            audioPlaybackService: audio,
+            bpmStorage: storage
+        )
+        session.setBPM(190)
+        session.start()
+
+        try session.pause()
+
+        XCTAssertEqual(audio.pauseCount, 1)
+        XCTAssertEqual(session.bpm.value, 190)
+        XCTAssertEqual(session.state, .paused)
+    }
+
+    func test继续会恢复暂停前BPM的音频() throws {
+        let audio = AudioPlaybackServiceSpy()
+        let storage = BPMStorageSpy()
+        let session = MetronomeSession(
+            audioPlaybackService: audio,
+            bpmStorage: storage
+        )
+        session.setBPM(190)
+        session.start()
+        try session.pause()
+
+        try session.resume()
+
+        XCTAssertEqual(audio.resumeCount, 1)
+        XCTAssertEqual(session.bpm.value, 190)
+        XCTAssertEqual(session.state, .playing)
+    }
+
+    func test从播放或暂停结束都会停止音频回到待机并保留BPM() throws {
+        for shouldPauseFirst in [false, true] {
+            let audio = AudioPlaybackServiceSpy()
+            let storage = BPMStorageSpy()
+            let session = MetronomeSession(
+                audioPlaybackService: audio,
+                bpmStorage: storage
+            )
+            session.setBPM(190)
+            session.start()
+            if shouldPauseFirst {
+                try session.pause()
+            }
+
+            try session.end()
+
+            XCTAssertEqual(audio.stopCount, 1)
+            XCTAssertEqual(session.state, .idle)
+            XCTAssertEqual(session.bpm.value, 190)
+            XCTAssertEqual(storage.loadBPM(), 190)
+        }
+    }
+
+    func test非法或重复控制不会破坏当前状态或重复驱动音频() throws {
+        let audio = AudioPlaybackServiceSpy()
+        let storage = BPMStorageSpy()
+        let session = MetronomeSession(
+            audioPlaybackService: audio,
+            bpmStorage: storage
+        )
+
+        try session.pause()
+        try session.resume()
+        try session.end()
+        XCTAssertEqual(session.state, .idle)
+        XCTAssertEqual(audio.pauseCount, 0)
+        XCTAssertEqual(audio.resumeCount, 0)
+        XCTAssertEqual(audio.stopCount, 0)
+
+        session.start()
+        try session.pause()
+        try session.pause()
+        XCTAssertEqual(session.state, .paused)
+        XCTAssertEqual(audio.pauseCount, 1)
+
+        try session.resume()
+        try session.resume()
+        XCTAssertEqual(session.state, .playing)
+        XCTAssertEqual(audio.resumeCount, 1)
+    }
+
+    func test暂停失败时保持播放状态() throws {
+        let audio = AudioPlaybackServiceSpy()
+        audio.pauseError = AudioPlaybackErrorStub.pauseFailed
+        let storage = BPMStorageSpy()
+        let session = MetronomeSession(
+            audioPlaybackService: audio,
+            bpmStorage: storage
+        )
+        session.start()
+
+        XCTAssertThrowsError(try session.pause())
+
+        XCTAssertEqual(session.state, .playing)
+        XCTAssertEqual(audio.pauseCount, 1)
+    }
+
+    func test继续失败时保持暂停状态() throws {
+        let audio = AudioPlaybackServiceSpy()
+        audio.resumeError = AudioPlaybackErrorStub.resumeFailed
+        let storage = BPMStorageSpy()
+        let session = MetronomeSession(
+            audioPlaybackService: audio,
+            bpmStorage: storage
+        )
+        session.start()
+        try session.pause()
+
+        XCTAssertThrowsError(try session.resume())
+
+        XCTAssertEqual(session.state, .paused)
+        XCTAssertEqual(audio.resumeCount, 1)
+    }
+
+    func test结束失败时保持原状态() throws {
+        for shouldPauseFirst in [false, true] {
+            let audio = AudioPlaybackServiceSpy()
+            audio.stopError = AudioPlaybackErrorStub.stopFailed
+            let storage = BPMStorageSpy()
+            let session = MetronomeSession(
+                audioPlaybackService: audio,
+                bpmStorage: storage
+            )
+            session.start()
+            if shouldPauseFirst {
+                try session.pause()
+            }
+
+            XCTAssertThrowsError(try session.end())
+
+            XCTAssertEqual(session.state, shouldPauseFirst ? .paused : .playing)
+            XCTAssertEqual(audio.stopCount, 1)
+        }
+    }
+
+    func test完整控制链路只驱动一次开始暂停继续和结束() throws {
+        let audio = AudioPlaybackServiceSpy()
+        let storage = BPMStorageSpy()
+        let session = MetronomeSession(
+            audioPlaybackService: audio,
+            bpmStorage: storage
+        )
+        session.setBPM(190)
+
+        session.start()
+        try session.pause()
+        try session.resume()
+        try session.end()
+
+        XCTAssertEqual(audio.commandLog, [
+            "start:190",
+            "pause",
+            "resume",
+            "stop",
+        ])
+    }
 }
 
 private enum AudioPlaybackErrorStub: Error {
     case startFailed
+    case pauseFailed
+    case resumeFailed
+    case stopFailed
 }
 
 private final class AudioPlaybackServiceSpy: AudioPlaybackService {
     private(set) var startedBPMs: [BPM] = []
+    private(set) var commandLog: [String] = []
+    private(set) var pauseCount = 0
+    private(set) var resumeCount = 0
+    private(set) var stopCount = 0
     var startError: Error?
+    var pauseError: Error?
+    var resumeError: Error?
+    var stopError: Error?
 
     func start(bpm: BPM) throws {
         startedBPMs.append(bpm)
+        commandLog.append("start:\(bpm.value)")
         if let startError {
             throw startError
+        }
+    }
+
+    func pause() throws {
+        pauseCount += 1
+        commandLog.append("pause")
+        if let pauseError {
+            throw pauseError
+        }
+    }
+
+    func resume() throws {
+        resumeCount += 1
+        commandLog.append("resume")
+        if let resumeError {
+            throw resumeError
+        }
+    }
+
+    func stop() throws {
+        stopCount += 1
+        commandLog.append("stop")
+        if let stopError {
+            throw stopError
         }
     }
 }

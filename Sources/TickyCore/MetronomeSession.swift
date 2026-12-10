@@ -3,11 +3,15 @@ import Observation
 @MainActor
 public protocol AudioPlaybackService: AnyObject {
     func start(bpm: BPM) throws
+    func pause() throws
+    func resume() throws
+    func stop() throws
 }
 
 public enum MetronomeSessionState: Equatable {
     case idle
     case playing
+    case paused
 }
 
 @MainActor
@@ -44,5 +48,26 @@ public final class MetronomeSession {
         } catch {
             state = .idle
         }
+    }
+
+    public func pause() throws {
+        guard state == .playing else { return }
+
+        try audioPlaybackService.pause()
+        state = .paused
+    }
+
+    public func resume() throws {
+        guard state == .paused else { return }
+
+        try audioPlaybackService.resume()
+        state = .playing
+    }
+
+    public func end() throws {
+        guard state != .idle else { return }
+
+        try audioPlaybackService.stop()
+        state = .idle
     }
 }
