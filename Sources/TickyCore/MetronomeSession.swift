@@ -2,6 +2,7 @@ import Observation
 
 @MainActor
 public protocol AudioPlaybackService: AnyObject {
+    var onAudioRouteFailure: (() -> Void)? { get set }
     func start(bpm: BPM) throws
     func pause() throws
     func resume() throws
@@ -14,14 +15,21 @@ public enum MetronomeSessionState: Equatable {
     case paused
 }
 
+public enum MetronomeSessionError: Error, Equatable, Sendable {
+    case audioRouteUnavailable
+}
+
 @MainActor
 @Observable
 public final class MetronomeSession {
     public private(set) var bpm: BPM
     public private(set) var state: MetronomeSessionState = .idle
+    public private(set) var error: MetronomeSessionError?
+    public var onLocalBPMChange: ((BPM) -> Void)?
 
     private let audioPlaybackService: any AudioPlaybackService
     private let bpmStorage: any BPMStorage
+    private var pendingSyncedBPM: BPM?
 
     public init(
         audioPlaybackService: any AudioPlaybackService,
@@ -30,6 +38,9 @@ public final class MetronomeSession {
         self.audioPlaybackService = audioPlaybackService
         self.bpmStorage = bpmStorage
         self.bpm = bpmStorage.loadBPM().flatMap(BPM.init) ?? .defaultValue
+        audioPlaybackService.onAudioRouteFailure = { [weak self] in
+            self?.handleAudioRouteFailure()
+        }
     }
 
     public func setBPM(_ value: Int) {
@@ -37,16 +48,49 @@ public final class MetronomeSession {
 
         self.bpm = bpm
         bpmStorage.saveBPM(bpm)
+        onLocalBPMChange?(bpm)
+    }
+
+    public func applySyncedBPM(_ bpm: BPM) {
+        bpmStorage.saveBPM(bpm)
+
+        switch state {
+        case .idle:
+            self.bpm = bpm
+            pendingSyncedBPM = nil
+        case .playing, .paused:
+            pendingSyncedBPM = bpm
+        }
     }
 
     public func start() {
         guard state == .idle else { return }
 
+        startPlayback()
+    }
+
+    public func retry() {
+        guard state == .idle, error == .audioRouteUnavailable else { return }
+
+        startPlayback()
+    }
+
+    public func dismissError() {
+        guard state == .idle, error != nil else { return }
+
+        error = nil
+    }
+
+    private func startPlayback() {
+        guard state == .idle else { return }
+
         do {
             try audioPlaybackService.start(bpm: bpm)
             state = .playing
+            error = nil
         } catch {
             state = .idle
+            self.error = .audioRouteUnavailable
         }
     }
 
@@ -69,5 +113,22 @@ public final class MetronomeSession {
 
         try audioPlaybackService.stop()
         state = .idle
+        if let pendingSyncedBPM {
+            bpm = pendingSyncedBPM
+            self.pendingSyncedBPM = nil
+        }
+        error = nil
+    }
+
+    private func handleAudioRouteFailure() {
+        guard state != .idle else { return }
+
+        try? audioPlaybackService.stop()
+        state = .idle
+        if let pendingSyncedBPM {
+            bpm = pendingSyncedBPM
+            self.pendingSyncedBPM = nil
+        }
+        error = .audioRouteUnavailable
     }
 }

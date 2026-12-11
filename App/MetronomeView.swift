@@ -8,47 +8,24 @@ struct MetronomeView: View {
     private var crownBPM: Binding<Double> {
         Binding(
             get: { Double(session.bpm.value) },
-            set: { session.setBPM(Int($0.rounded())) }
+            set: {
+                guard session.error == nil else { return }
+                session.setBPM(Int($0.rounded()))
+            }
         )
     }
 
     var body: some View {
-        ZStack {
-            Theme.background.ignoresSafeArea()
+        AdaptiveLayoutReader(referenceWidth: 184) { adapt in
+            ZStack {
+                Theme.background.ignoresSafeArea()
 
-            VStack(spacing: 6) {
-                Text(statusTitle)
-                    .font(.system(.footnote, design: .rounded, weight: .semibold))
-                    .foregroundStyle(session.state == .idle ? Color.primary : Theme.accent)
-
-                Spacer(minLength: 0)
-
-                VStack(spacing: 0) {
-                    Text(session.bpm.value, format: .number)
-                        .font(.system(size: 56, weight: .bold, design: .rounded))
-                        .minimumScaleFactor(0.75)
-                        .accessibilityIdentifier("bpmValue")
-                    Text("BPM")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
-
-                Text("旋转表冠调节")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .opacity(session.state == .idle ? 1 : 0)
-                    .accessibilityHidden(session.state != .idle)
-
-                Spacer(minLength: 0)
-
-                if session.state == .idle {
-                    startButton
+                if session.error == .audioRouteUnavailable {
+                    routeErrorView(adapt: adapt)
                 } else {
-                    sessionControls
+                    sessionView(adapt: adapt)
                 }
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 4)
         }
         .digitalCrownRotation(
             crownBPM,
@@ -71,6 +48,77 @@ struct MetronomeView: View {
         }
     }
 
+    private func sessionView(adapt: AdaptiveLayout) -> some View {
+        VStack(spacing: adapt(6)) {
+            Text(statusTitle)
+                .font(.system(size: adapt(13), weight: .semibold, design: .rounded))
+                .foregroundStyle(session.state == .idle ? Color.primary : Theme.accent)
+
+            Spacer(minLength: 0)
+
+            VStack(spacing: adapt(1)) {
+                Text(session.bpm.value, format: .number)
+                    .font(.system(size: adapt(56), weight: .bold, design: .rounded))
+                    .minimumScaleFactor(0.75)
+                    .accessibilityIdentifier("bpmValue")
+                Text("BPM")
+                    .font(.system(size: adapt(11), design: .rounded))
+                    .foregroundStyle(.secondary)
+            }
+
+            Text("旋转表冠调节")
+                .font(.system(size: adapt(11), design: .rounded))
+                .foregroundStyle(.secondary)
+                .opacity(session.state == .idle ? 1 : 0)
+                .accessibilityHidden(session.state != .idle)
+
+            Spacer(minLength: 0)
+
+            if session.state == .idle {
+                startButton(adapt: adapt)
+            } else {
+                sessionControls(adapt: adapt)
+            }
+        }
+        .padding(.horizontal, adapt(12))
+        .padding(.vertical, adapt(4))
+    }
+
+    private func routeErrorView(adapt: AdaptiveLayout) -> some View {
+        VStack(spacing: adapt(10)) {
+            Spacer(minLength: 0)
+
+            Text("请连接耳机")
+                .font(.system(size: adapt(18), weight: .semibold, design: .rounded))
+                .multilineTextAlignment(.center)
+                .accessibilityIdentifier("audioRouteError")
+
+            Spacer(minLength: 0)
+
+            capsuleButton(
+                title: "重试",
+                background: Theme.accent,
+                foreground: Theme.onAccent,
+                height: adapt(46),
+                fontSize: adapt(17),
+                action: session.retry
+            )
+            .accessibilityIdentifier("retryButton")
+
+            Button(action: session.dismissError) {
+                Text("返回")
+                    .font(.system(size: adapt(15), weight: .medium, design: .rounded))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .buttonStyle(.plain)
+            .frame(height: adapt(44))
+            .accessibilityIdentifier("returnButton")
+        }
+        .padding(.horizontal, adapt(12))
+        .padding(.vertical, adapt(4))
+    }
+
     private var statusTitle: String {
         switch session.state {
         case .idle:
@@ -82,30 +130,30 @@ struct MetronomeView: View {
         }
     }
 
-    private var startButton: some View {
-        Button(action: session.start) {
-            Text("开始")
-                .font(.headline)
-                .foregroundStyle(Theme.onAccent)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Theme.accent)
-                .clipShape(Capsule())
-        }
-        .frame(height: 50)
-        .buttonStyle(.plain)
+    private func startButton(adapt: AdaptiveLayout) -> some View {
+        capsuleButton(
+            title: "开始",
+            background: Theme.accent,
+            foreground: Theme.onAccent,
+            height: adapt(50),
+            fontSize: adapt(17),
+            action: session.start
+        )
         .accessibilityIdentifier("startButton")
     }
 
-    private var sessionControls: some View {
+    private func sessionControls(adapt: AdaptiveLayout) -> some View {
         GeometryReader { proxy in
-            let spacing: CGFloat = 6
+            let spacing = adapt(6)
             let availableWidth = max(0, proxy.size.width - spacing)
 
             HStack(spacing: spacing) {
-                controlButton(
+                capsuleButton(
                     title: session.state == .playing ? "暂停" : "继续",
                     background: Theme.accent,
                     foreground: Theme.onAccent,
+                    height: adapt(50),
+                    fontSize: adapt(17),
                     action: togglePlayback
                 )
                 .frame(width: availableWidth * 2 / 3)
@@ -113,34 +161,39 @@ struct MetronomeView: View {
                     session.state == .playing ? "pauseButton" : "resumeButton"
                 )
 
-                controlButton(
+                capsuleButton(
                     title: "结束",
                     background: Theme.secondaryButton,
                     foreground: Theme.onSecondaryButton,
+                    height: adapt(50),
+                    fontSize: adapt(17),
                     action: { showingEndConfirmation = true }
                 )
                 .frame(width: availableWidth / 3)
                 .accessibilityIdentifier("endButton")
             }
         }
-        .frame(height: 50)
+        .frame(height: adapt(50))
     }
 
-    private func controlButton(
+    private func capsuleButton(
         title: String,
         background: Color,
         foreground: Color,
+        height: CGFloat,
+        fontSize: CGFloat,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.headline)
+                .font(.system(size: fontSize, weight: .semibold, design: .rounded))
                 .foregroundStyle(foreground)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(background)
                 .clipShape(Capsule())
         }
         .buttonStyle(.plain)
+        .frame(height: height)
     }
 
     private func togglePlayback() {

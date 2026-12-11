@@ -5,8 +5,13 @@ import TickyCore
 
 @MainActor
 public final class WatchAudioPlaybackService: AudioPlaybackService {
+    public var onAudioRouteFailure: (() -> Void)?
+
     private var engine: AVAudioEngine?
     private var player: AVAudioPlayerNode?
+    private var audioSession: AVAudioSession?
+    private var routeChangeObserver: NSObjectProtocol?
+    private var engineConfigurationObserver: NSObjectProtocol?
     private var isPlaying = false
 
     public init() {}
@@ -17,6 +22,9 @@ public final class WatchAudioPlaybackService: AudioPlaybackService {
         let session = AVAudioSession.sharedInstance()
         let engine = AVAudioEngine()
         let player = AVAudioPlayerNode()
+        audioSession = session
+        self.engine = engine
+        self.player = player
 
         do {
             try session.setCategory(
@@ -53,14 +61,19 @@ public final class WatchAudioPlaybackService: AudioPlaybackService {
             )
             player.play()
 
+            guard engine.isRunning,
+                  player.isPlaying,
+                  !session.currentRoute.outputs.isEmpty else {
+                throw AudioPlaybackError.routeUnavailable
+            }
+
             self.engine = engine
             self.player = player
             isPlaying = true
+            observeAudioRouteChanges(engine: engine, session: session)
         } catch {
-            player.stop()
-            engine.stop()
-            try? session.setActive(false)
-            throw error
+            tearDownAudio(deactivateSession: true)
+            throw AudioPlaybackError.routeUnavailable
         }
     }
 
@@ -71,6 +84,11 @@ public final class WatchAudioPlaybackService: AudioPlaybackService {
 
     public func resume() throws {
         guard isPlaying, let player else { return }
+        guard hasUsableAudioRoute() else {
+            failAudioRoute()
+            throw AudioPlaybackError.routeUnavailable
+        }
+
         if !player.isPlaying {
             player.play()
         }
@@ -79,16 +97,80 @@ public final class WatchAudioPlaybackService: AudioPlaybackService {
     public func stop() throws {
         guard isPlaying else { return }
 
+        tearDownAudio(deactivateSession: true)
+    }
+
+    private func observeAudioRouteChanges(
+        engine: AVAudioEngine,
+        session: AVAudioSession
+    ) {
+        let center = NotificationCenter.default
+        routeChangeObserver = center.addObserver(
+            forName: AVAudioSession.routeChangeNotification,
+            object: session,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.evaluateAudioRouteHealth()
+            }
+        }
+        engineConfigurationObserver = center.addObserver(
+            forName: Notification.Name("AVAudioEngineConfigurationChangeNotification"),
+            object: engine,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.evaluateAudioRouteHealth()
+            }
+        }
+    }
+
+    private func evaluateAudioRouteHealth() {
+        guard isPlaying, !hasUsableAudioRoute() else { return }
+
+        failAudioRoute()
+    }
+
+    private func hasUsableAudioRoute() -> Bool {
+        guard let engine, let audioSession else { return false }
+
+        return engine.isRunning && !audioSession.currentRoute.outputs.isEmpty
+    }
+
+    private func failAudioRoute() {
+        guard isPlaying else { return }
+
+        tearDownAudio(deactivateSession: true)
+        onAudioRouteFailure?()
+    }
+
+    private func tearDownAudio(deactivateSession: Bool) {
+        removeAudioRouteObservers()
         player?.stop()
         engine?.stop()
-        try? AVAudioSession.sharedInstance().setActive(
-            false,
-            options: .notifyOthersOnDeactivation
-        )
+
+        if deactivateSession {
+            try? audioSession?.setActive(
+                false,
+                options: .notifyOthersOnDeactivation
+            )
+        }
 
         player = nil
         engine = nil
+        audioSession = nil
         isPlaying = false
+    }
+
+    private func removeAudioRouteObservers() {
+        if let routeChangeObserver {
+            NotificationCenter.default.removeObserver(routeChangeObserver)
+            self.routeChangeObserver = nil
+        }
+        if let engineConfigurationObserver {
+            NotificationCenter.default.removeObserver(engineConfigurationObserver)
+            self.engineConfigurationObserver = nil
+        }
     }
 
     private static func makeContinuousTickBuffer(
@@ -128,6 +210,7 @@ public final class WatchAudioPlaybackService: AudioPlaybackService {
 }
 
 private enum AudioPlaybackError: Error {
+    case routeUnavailable
     case invalidAudioFormat
     case bufferAllocationFailed
 }

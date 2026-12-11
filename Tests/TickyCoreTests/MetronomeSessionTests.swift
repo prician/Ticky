@@ -177,6 +177,110 @@ final class MetronomeSessionTests: XCTestCase {
         XCTAssertEqual(audio.startedBPMs.map(\.value), [180])
     }
 
+    func test音频路由不可用时暴露可映射为请连接耳机的错误() {
+        let audio = AudioPlaybackServiceSpy()
+        audio.startError = AudioPlaybackErrorStub.routeUnavailable
+        let storage = BPMStorageSpy()
+        let session = MetronomeSession(
+            audioPlaybackService: audio,
+            bpmStorage: storage
+        )
+
+        session.start()
+
+        XCTAssertEqual(session.state, .idle)
+        XCTAssertEqual(session.error, .audioRouteUnavailable)
+        XCTAssertEqual(audio.startedBPMs.map(\.value), [180])
+    }
+
+    func test音频路由失败后重试成功会清除错误并进入播放() {
+        let audio = AudioPlaybackServiceSpy()
+        audio.startError = AudioPlaybackErrorStub.routeUnavailable
+        let storage = BPMStorageSpy()
+        let session = MetronomeSession(
+            audioPlaybackService: audio,
+            bpmStorage: storage
+        )
+
+        session.start()
+        XCTAssertEqual(session.error, .audioRouteUnavailable)
+
+        audio.startError = nil
+        session.retry()
+
+        XCTAssertEqual(session.state, .playing)
+        XCTAssertNil(session.error)
+        XCTAssertEqual(audio.startedBPMs.map(\.value), [180, 180])
+    }
+
+    func test音频路由重试再次失败时保持待机与错误() {
+        let audio = AudioPlaybackServiceSpy()
+        audio.startError = AudioPlaybackErrorStub.routeUnavailable
+        let storage = BPMStorageSpy()
+        let session = MetronomeSession(
+            audioPlaybackService: audio,
+            bpmStorage: storage
+        )
+
+        session.start()
+        session.retry()
+
+        XCTAssertEqual(session.state, .idle)
+        XCTAssertEqual(session.error, .audioRouteUnavailable)
+        XCTAssertEqual(audio.startedBPMs.map(\.value), [180, 180])
+    }
+
+    func test从音频路由错误返回待机会清除错误并保留BPM() {
+        let audio = AudioPlaybackServiceSpy()
+        audio.startError = AudioPlaybackErrorStub.routeUnavailable
+        let storage = BPMStorageSpy()
+        let session = MetronomeSession(
+            audioPlaybackService: audio,
+            bpmStorage: storage
+        )
+        session.setBPM(190)
+        session.start()
+
+        session.dismissError()
+
+        XCTAssertEqual(session.state, .idle)
+        XCTAssertNil(session.error)
+        XCTAssertEqual(session.bpm.value, 190)
+        XCTAssertEqual(storage.loadBPM(), 190)
+    }
+
+    func test播放中不可恢复的音频路由失效会停止音频并进入恢复状态() throws {
+        let audio = AudioPlaybackServiceSpy()
+        let storage = BPMStorageSpy()
+        let session = MetronomeSession(
+            audioPlaybackService: audio,
+            bpmStorage: storage
+        )
+        session.setBPM(190)
+        session.start()
+
+        audio.simulateAudioRouteFailure()
+
+        XCTAssertEqual(session.state, .idle)
+        XCTAssertEqual(session.error, .audioRouteUnavailable)
+        XCTAssertEqual(session.bpm.value, 190)
+        XCTAssertEqual(audio.stopCount, 1)
+    }
+
+    func test正常播放不暴露音频路由错误() {
+        let audio = AudioPlaybackServiceSpy()
+        let storage = BPMStorageSpy()
+        let session = MetronomeSession(
+            audioPlaybackService: audio,
+            bpmStorage: storage
+        )
+
+        session.start()
+
+        XCTAssertEqual(session.state, .playing)
+        XCTAssertNil(session.error)
+    }
+
     func test重复开始只启动一个节拍会话() {
         let audio = AudioPlaybackServiceSpy()
         let storage = BPMStorageSpy()
@@ -353,6 +457,94 @@ final class MetronomeSessionTests: XCTestCase {
         }
     }
 
+    func test本地修改先持久化再通知同步核心() {
+        let audio = AudioPlaybackServiceSpy()
+        let storage = BPMStorageSpy()
+        let session = MetronomeSession(
+            audioPlaybackService: audio,
+            bpmStorage: storage
+        )
+        var notifications: [BPM] = []
+        session.onLocalBPMChange = { bpm in
+            XCTAssertEqual(storage.loadBPM(), bpm.value)
+            notifications.append(bpm)
+        }
+
+        session.setBPM(190)
+
+        XCTAssertEqual(notifications, [BPM(190)!])
+    }
+
+    func test待机时应用远端BPM更新同一BPM并持久化且不回传本机修改通知() {
+        let audio = AudioPlaybackServiceSpy()
+        let storage = BPMStorageSpy()
+        let session = MetronomeSession(
+            audioPlaybackService: audio,
+            bpmStorage: storage
+        )
+        var localChangeNotifications: [BPM] = []
+        session.onLocalBPMChange = { localChangeNotifications.append($0) }
+
+        session.applySyncedBPM(BPM(205)!)
+
+        XCTAssertEqual(session.bpm.value, 205)
+        XCTAssertEqual(storage.loadBPM(), 205)
+        XCTAssertEqual(session.state, .idle)
+        XCTAssertTrue(audio.startedBPMs.isEmpty)
+        XCTAssertTrue(localChangeNotifications.isEmpty, "远端应用不应被当作本机新修改回声发送")
+    }
+
+    func test播放中应用远端BPM不动态变速并持久化供下次会话使用() throws {
+        let audio = AudioPlaybackServiceSpy()
+        let storage = BPMStorageSpy()
+        let session = MetronomeSession(
+            audioPlaybackService: audio,
+            bpmStorage: storage
+        )
+        session.setBPM(190)
+        session.start()
+
+        session.applySyncedBPM(BPM(205)!)
+
+        XCTAssertEqual(session.bpm.value, 190)
+        XCTAssertEqual(storage.loadBPM(), 205)
+        XCTAssertEqual(audio.startedBPMs.map(\.value), [190])
+        XCTAssertEqual(audio.commandLog, ["start:190"])
+
+        try session.end()
+
+        XCTAssertEqual(session.state, .idle)
+        XCTAssertEqual(session.bpm.value, 205)
+
+        session.start()
+
+        XCTAssertEqual(audio.startedBPMs.map(\.value), [190, 205])
+    }
+
+    func test暂停中应用远端BPM保持当前会话速度且结束后显示最新值() throws {
+        let audio = AudioPlaybackServiceSpy()
+        let storage = BPMStorageSpy()
+        let session = MetronomeSession(
+            audioPlaybackService: audio,
+            bpmStorage: storage
+        )
+        session.setBPM(190)
+        session.start()
+        try session.pause()
+
+        session.applySyncedBPM(BPM(205)!)
+
+        XCTAssertEqual(session.state, .paused)
+        XCTAssertEqual(session.bpm.value, 190)
+        XCTAssertEqual(storage.loadBPM(), 205)
+        XCTAssertEqual(audio.startedBPMs.map(\.value), [190])
+
+        try session.end()
+
+        XCTAssertEqual(session.state, .idle)
+        XCTAssertEqual(session.bpm.value, 205)
+    }
+
     func test完整控制链路只驱动一次开始暂停继续和结束() throws {
         let audio = AudioPlaybackServiceSpy()
         let storage = BPMStorageSpy()
@@ -378,12 +570,14 @@ final class MetronomeSessionTests: XCTestCase {
 
 private enum AudioPlaybackErrorStub: Error {
     case startFailed
+    case routeUnavailable
     case pauseFailed
     case resumeFailed
     case stopFailed
 }
 
 private final class AudioPlaybackServiceSpy: AudioPlaybackService {
+    var onAudioRouteFailure: (() -> Void)?
     private(set) var startedBPMs: [BPM] = []
     private(set) var commandLog: [String] = []
     private(set) var pauseCount = 0
@@ -424,6 +618,10 @@ private final class AudioPlaybackServiceSpy: AudioPlaybackService {
         if let stopError {
             throw stopError
         }
+    }
+
+    func simulateAudioRouteFailure() {
+        onAudioRouteFailure?()
     }
 }
 
