@@ -92,6 +92,123 @@ final class RhythmCRUDTests: XCTestCase {
         XCTAssertEqual(audio.startedBPMs, [BPM(180)!])
     }
 
+    func test播放中编辑当前节奏被阻止且不修改状态() throws {
+        let (suiteName, defaults, storage) = makeStorage()
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let session = makeSession(storage: storage)
+        let originalRhythm = session.currentRhythm
+
+        session.start()
+        let snapshot = try XCTUnwrap(session.activeSnapshot)
+
+        XCTAssertNil(
+            session.updateSingleStageRhythm(
+                id: originalRhythm.id,
+                name: "跑中修改",
+                bpm: BPM(200)!
+            )
+        )
+        XCTAssertEqual(session.currentRhythm, originalRhythm)
+        XCTAssertEqual(
+            session.savedRhythms.first { $0.id == originalRhythm.id },
+            originalRhythm
+        )
+        XCTAssertEqual(session.bpm, BPM(180)!)
+        XCTAssertEqual(session.activeSnapshot, snapshot)
+    }
+
+    func test暂停中编辑当前节奏被阻止且不修改状态() throws {
+        let (suiteName, defaults, storage) = makeStorage()
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let session = makeSession(storage: storage)
+        let originalRhythm = session.currentRhythm
+
+        session.start()
+        try session.pause()
+        let snapshot = try XCTUnwrap(session.activeSnapshot)
+
+        XCTAssertNil(
+            session.updateSingleStageRhythm(
+                id: originalRhythm.id,
+                name: "暂停修改",
+                bpm: BPM(160)!
+            )
+        )
+        XCTAssertEqual(session.currentRhythm, originalRhythm)
+        XCTAssertEqual(
+            session.savedRhythms.first { $0.id == originalRhythm.id },
+            originalRhythm
+        )
+        XCTAssertEqual(session.bpm, BPM(180)!)
+        XCTAssertEqual(session.activeSnapshot, snapshot)
+        XCTAssertEqual(session.state, .paused)
+    }
+
+    func test播放中删除当前节奏被阻止且不修改状态() throws {
+        let (suiteName, defaults, storage) = makeStorage()
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let session = makeSession(storage: storage)
+        let originalRhythm = session.currentRhythm
+        let originalRhythms = session.savedRhythms
+
+        session.start()
+        let snapshot = try XCTUnwrap(session.activeSnapshot)
+
+        XCTAssertFalse(session.deleteRhythm(id: originalRhythm.id))
+        XCTAssertEqual(session.savedRhythms, originalRhythms)
+        XCTAssertEqual(session.currentRhythm, originalRhythm)
+        XCTAssertEqual(session.bpm, BPM(180)!)
+        XCTAssertEqual(session.activeSnapshot, snapshot)
+    }
+
+    func test暂停中删除当前节奏被阻止且不修改状态() throws {
+        let (suiteName, defaults, storage) = makeStorage()
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let session = makeSession(storage: storage)
+        let originalRhythm = session.currentRhythm
+        let originalRhythms = session.savedRhythms
+
+        session.start()
+        try session.pause()
+        let snapshot = try XCTUnwrap(session.activeSnapshot)
+
+        XCTAssertFalse(session.deleteRhythm(id: originalRhythm.id))
+        XCTAssertEqual(session.savedRhythms, originalRhythms)
+        XCTAssertEqual(session.currentRhythm, originalRhythm)
+        XCTAssertEqual(session.bpm, BPM(180)!)
+        XCTAssertEqual(session.activeSnapshot, snapshot)
+        XCTAssertEqual(session.state, .paused)
+    }
+
+    func test活动会话仍允许编辑和删除非当前节奏() throws {
+        let (suiteName, defaults, storage) = makeStorage()
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let session = makeSession(storage: storage)
+        let otherRhythm = try XCTUnwrap(
+            session.createSingleStageRhythm(name: "非当前", bpm: BPM(170)!)
+        )
+        let originalRhythm = session.currentRhythm
+
+        session.start()
+        let snapshot = try XCTUnwrap(session.activeSnapshot)
+
+        let edited = try XCTUnwrap(
+            session.updateSingleStageRhythm(
+                id: otherRhythm.id,
+                name: "非当前已编辑",
+                bpm: BPM(175)!
+            )
+        )
+        XCTAssertEqual(session.savedRhythms.first { $0.id == otherRhythm.id }, edited)
+        XCTAssertEqual(session.currentRhythm, originalRhythm)
+        XCTAssertEqual(session.activeSnapshot, snapshot)
+
+        XCTAssertTrue(session.deleteRhythm(id: otherRhythm.id))
+        XCTAssertFalse(session.savedRhythms.contains { $0.id == otherRhythm.id })
+        XCTAssertEqual(session.currentRhythm, originalRhythm)
+        XCTAssertEqual(session.activeSnapshot, snapshot)
+    }
+
     func test删除当前节奏回退到列表中的相邻可用节奏() throws {
         let (suiteName, defaults, storage) = makeStorage()
         defer { defaults.removePersistentDomain(forName: suiteName) }

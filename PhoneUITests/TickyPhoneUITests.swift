@@ -220,6 +220,44 @@ final class TickyPhoneUITests: XCTestCase {
         app.buttons["endButton"].tap()
     }
 
+    func test播放和暂停中当前节奏编辑删除被阻止并显示PRD提示() {
+        let app = launchApp()
+        app.tabBars.buttons["节奏"].tap()
+
+        let addButton = app.buttons["addRhythmButton"]
+        XCTAssertTrue(addButton.waitForExistence(timeout: 3))
+        addButton.tap()
+
+        let nameField = app.textFields["rhythmNameField"]
+        XCTAssertTrue(nameField.waitForExistence(timeout: 3))
+        nameField.tap()
+        nameField.typeText("锁定节奏")
+        app.buttons["saveRhythmButton"].tap()
+
+        let row = app.buttons["rhythmRow_锁定节奏"]
+        XCTAssertTrue(row.waitForExistence(timeout: 3))
+        row.tap()
+
+        app.tabBars.buttons["节拍"].tap()
+        let startButton = app.buttons["startButton"]
+        XCTAssertTrue(startButton.waitForExistence(timeout: 3))
+        startButton.tap()
+        XCTAssertTrue(app.buttons["pauseButton"].waitForExistence(timeout: 3))
+
+        app.tabBars.buttons["节奏"].tap()
+        assert当前节奏编辑删除被阻止(app, row: row)
+
+        app.tabBars.buttons["节拍"].tap()
+        app.buttons["pauseButton"].tap()
+        XCTAssertTrue(app.buttons["resumeButton"].waitForExistence(timeout: 3))
+
+        app.tabBars.buttons["节奏"].tap()
+        assert当前节奏编辑删除被阻止(app, row: row)
+
+        app.tabBars.buttons["节拍"].tap()
+        app.buttons["endButton"].tap()
+    }
+
     private func launchApp(reset: Bool = true) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = reset ? ["--ui-testing-reset"] : []
@@ -228,6 +266,31 @@ final class TickyPhoneUITests: XCTestCase {
         let bpmValue = app.staticTexts["bpmValue"]
         XCTAssertTrue(bpmValue.waitForExistence(timeout: 3))
         return app
+    }
+
+    private func assert当前节奏编辑删除被阻止(
+        _ app: XCUIApplication,
+        row: XCUIElement
+    ) {
+        row.swipeLeft()
+        let editAction = app.buttons["编辑"]
+        XCTAssertTrue(editAction.waitForExistence(timeout: 3))
+        editAction.tap()
+
+        let toast = app.staticTexts["rhythmToast"]
+        XCTAssertTrue(toast.waitForExistence(timeout: 3))
+        XCTAssertEqual(toast.label, "请先结束当前节拍后再切换节奏")
+        XCTAssertFalse(app.textFields["rhythmNameField"].exists)
+        XCTAssertTrue(row.exists)
+
+        row.swipeLeft()
+        let deleteAction = app.buttons["删除"]
+        XCTAssertTrue(deleteAction.waitForExistence(timeout: 3))
+        deleteAction.tap()
+
+        XCTAssertTrue(toast.waitForExistence(timeout: 3))
+        XCTAssertEqual(toast.label, "请先结束当前节拍后再切换节奏")
+        XCTAssertTrue(row.exists)
     }
 
     private func moveToBoundary(_ boundary: Int, app: XCUIApplication, slider: XCUIElement) {

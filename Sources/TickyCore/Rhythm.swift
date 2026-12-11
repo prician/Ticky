@@ -173,10 +173,6 @@ public struct Rhythm: Identifiable, Equatable, Codable, Sendable {
         return "\(typeDisplayName) · \(totalMinutes) 分钟"
     }
 
-    public func replacingSingleStageBPM(_ bpm: BPM) -> Rhythm? {
-        replacingSingleStage(name: name, bpm: bpm, updatedAt: Date())
-    }
-
     public func replacingSingleStage(
         name: String?,
         bpm: BPM,

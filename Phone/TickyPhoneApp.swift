@@ -12,9 +12,12 @@ struct TickyPhoneApp: App {
 
     init() {
         let defaults = UserDefaults.standard
+        #if DEBUG
+        // UI tests need deterministic storage; exclude the reset path from Release builds.
         if ProcessInfo.processInfo.arguments.contains("--ui-testing-reset") {
             defaults.removePersistentDomain(forName: Bundle.main.bundleIdentifier ?? "")
         }
+        #endif
         let storage = UserDefaultsBPMSyncStorage(defaults: defaults)
 
         let session = MetronomeSession(
@@ -68,9 +71,9 @@ private struct PhoneTabShell: View {
                 }
 
             PhoneRhythmsTab(session: session)
-            .tabItem {
-                Label("节奏", systemImage: "music.note.list")
-            }
+                .tabItem {
+                    Label("节奏", systemImage: "music.note.list")
+                }
 
             PhonePlaceholderTab(
                 title: "记录",
@@ -360,6 +363,8 @@ private struct PhoneRhythmsTab: View {
     @State private var toastMessage: String?
     @State private var toastToken = UUID()
 
+    private static let activeSessionGuardToast = "请先结束当前节拍后再切换节奏"
+
     var body: some View {
         NavigationStack {
             ZStack(alignment: .bottom) {
@@ -377,12 +382,14 @@ private struct PhoneRhythmsTab: View {
                         .listRowBackground(Color.white.opacity(0.7))
                         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                             Button(role: .destructive) {
+                                guard canModifyRhythm(rhythm) else { return }
                                 session.deleteRhythm(id: rhythm.id)
                             } label: {
                                 Label("删除", systemImage: "trash")
                             }
 
                             Button {
+                                guard canModifyRhythm(rhythm) else { return }
                                 editor = .edit(rhythm)
                             } label: {
                                 Label("编辑", systemImage: "pencil")
@@ -466,10 +473,18 @@ private struct PhoneRhythmsTab: View {
         case .selected:
             showToast("已切换当前节奏")
         case .blockedByActiveSession:
-            showToast("请先结束当前节拍后再切换节奏")
+            showToast(Self.activeSessionGuardToast)
         case .notFound:
             break
         }
+    }
+
+    private func canModifyRhythm(_ rhythm: Rhythm) -> Bool {
+        guard session.state != .idle, rhythm.id == session.currentRhythm.id else {
+            return true
+        }
+        showToast(Self.activeSessionGuardToast)
+        return false
     }
 
     private func showToast(_ message: String) {

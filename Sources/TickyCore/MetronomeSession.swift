@@ -153,13 +153,17 @@ public final class MetronomeSession {
         name: String?,
         bpm: BPM
     ) -> Rhythm? {
-        guard let index = savedRhythms.firstIndex(where: { $0.id == id }),
-              let updatedRhythm = savedRhythms[index].replacingSingleStage(
-                  name: name,
-                  bpm: bpm,
-                  updatedAt: clock.now()
-              )
-        else {
+        guard let index = savedRhythms.firstIndex(where: { $0.id == id }) else {
+            return nil
+        }
+        guard state == .idle || currentRhythm.id != id else {
+            return nil
+        }
+        guard let updatedRhythm = savedRhythms[index].replacingSingleStage(
+            name: name,
+            bpm: bpm,
+            updatedAt: clock.now()
+        ) else {
             return nil
         }
 
@@ -175,6 +179,9 @@ public final class MetronomeSession {
     @discardableResult
     public func deleteRhythm(id: UUID) -> Bool {
         guard let index = savedRhythms.firstIndex(where: { $0.id == id }) else {
+            return false
+        }
+        guard state == .idle || currentRhythm.id != id else {
             return false
         }
 
