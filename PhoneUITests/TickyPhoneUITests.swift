@@ -468,9 +468,11 @@ final class TickyPhoneUITests: XCTestCase {
 
         let accentPicker = app.segmentedControls["stageAccentPatternPicker_0"]
         scrollToHittable(accentPicker, in: app, swipingUp: true)
-        XCTAssertEqual(accentPicker.value as? String, "关闭")
+        XCTAssertTrue(accentPicker.buttons["关闭"].isSelected)
+        XCTAssertFalse(accentPicker.buttons["重-轻"].isSelected)
         accentPicker.buttons["重-轻"].tap()
-        XCTAssertEqual(accentPicker.value as? String, "重-轻")
+        XCTAssertFalse(accentPicker.buttons["关闭"].isSelected)
+        XCTAssertTrue(accentPicker.buttons["重-轻"].isSelected)
 
         app.buttons["saveRhythmButton"].tap()
         let row = app.buttons["rhythmRow_轻松跑模板"]
@@ -487,7 +489,8 @@ final class TickyPhoneUITests: XCTestCase {
         XCTAssertEqual(app.textFields["stageBPMField_0"].value as? String, "165")
         let savedAccentPicker = app.segmentedControls["stageAccentPatternPicker_0"]
         scrollToHittable(savedAccentPicker, in: app, swipingUp: true)
-        XCTAssertEqual(savedAccentPicker.value as? String, "重-轻")
+        XCTAssertFalse(savedAccentPicker.buttons["关闭"].isSelected)
+        XCTAssertTrue(savedAccentPicker.buttons["重-轻"].isSelected)
     }
 
     func test多段节奏执行暂停冻结阶段并自动结束生成一条记录() {
