@@ -3,6 +3,8 @@ import SwiftUI
 import TickyCore
 import TickyPhoneAudio
 
+private let activeSessionGuardToast = "请先结束当前节拍后再切换节奏"
+
 @main
 struct TickyPhoneApp: App {
     @Environment(\.scenePhase) private var scenePhase
@@ -19,11 +21,13 @@ struct TickyPhoneApp: App {
         }
         #endif
         let storage = UserDefaultsBPMSyncStorage(defaults: defaults)
+        let sessionRecordStorage = UserDefaultsSessionRecordStorage(defaults: defaults)
 
         let session = MetronomeSession(
             audioPlaybackService: iPhoneAudioPlaybackService(),
             rhythmStorage: storage,
-            bpmStorage: storage
+            bpmStorage: storage,
+            sessionRecordStorage: sessionRecordStorage
         )
         let transport = WatchConnectivityBPMTransport()
         let syncCore = BPMSyncCore(
@@ -75,13 +79,10 @@ private struct PhoneTabShell: View {
                     Label("节奏", systemImage: "music.note.list")
                 }
 
-            PhonePlaceholderTab(
-                title: "记录",
-                message: "运动记录将在后续切片中提供"
-            )
-            .tabItem {
-                Label("记录", systemImage: "list.bullet.rectangle")
-            }
+            PhoneRecordsTab(session: session)
+                .tabItem {
+                    Label("记录", systemImage: "list.bullet.rectangle")
+                }
         }
         .tint(Theme.accent)
     }
@@ -363,8 +364,6 @@ private struct PhoneRhythmsTab: View {
     @State private var toastMessage: String?
     @State private var toastToken = UUID()
 
-    private static let activeSessionGuardToast = "请先结束当前节拍后再切换节奏"
-
     var body: some View {
         NavigationStack {
             ZStack(alignment: .bottom) {
@@ -473,7 +472,7 @@ private struct PhoneRhythmsTab: View {
         case .selected:
             showToast("已切换当前节奏")
         case .blockedByActiveSession:
-            showToast(Self.activeSessionGuardToast)
+            showToast(activeSessionGuardToast)
         case .notFound:
             break
         }
@@ -483,7 +482,7 @@ private struct PhoneRhythmsTab: View {
         guard session.state != .idle, rhythm.id == session.currentRhythm.id else {
             return true
         }
-        showToast(Self.activeSessionGuardToast)
+        showToast(activeSessionGuardToast)
         return false
     }
 
@@ -619,25 +618,126 @@ private struct PhoneRhythmEditor: View {
     }
 }
 
-private struct PhonePlaceholderTab: View {
-    let title: String
-    let message: String
+private struct PhoneRecordsTab: View {
+    let session: MetronomeSession
+
+    @State private var toastMessage: String?
+    @State private var toastToken = UUID()
 
     var body: some View {
-        ZStack {
-            Theme.phoneBackground.ignoresSafeArea()
+        NavigationStack {
+            ZStack(alignment: .bottom) {
+                Theme.phoneBackground.ignoresSafeArea()
 
-            VStack(spacing: 12) {
-                Text(title)
-                    .font(.system(size: 28, weight: .bold, design: .rounded))
-                    .foregroundStyle(Theme.phoneText)
+                List {
+                    ForEach(session.sessionRecords) { record in
+                        Button {
+                            select(record)
+                        } label: {
+                            recordRow(record)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("recordRow_\(record.id.uuidString)")
+                        .listRowBackground(Color.white.opacity(0.7))
+                    }
+                }
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
+                .navigationTitle("运动记录")
+                .overlay {
+                    if session.sessionRecords.isEmpty {
+                        Text("还没有运动记录")
+                            .font(.system(size: 15, weight: .medium, design: .rounded))
+                            .foregroundStyle(Theme.phoneText.opacity(0.58))
+                            .accessibilityIdentifier("emptyRecords")
+                    }
+                }
 
-                Text(message)
-                    .font(.system(size: 15, weight: .medium, design: .rounded))
-                    .foregroundStyle(Theme.phoneText.opacity(0.58))
+                if let toastMessage {
+                    Text(toastMessage)
+                        .font(.system(size: 14, weight: .semibold, design: .rounded))
+                        .foregroundStyle(Theme.onSecondaryButton)
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 11)
+                        .background(Theme.secondaryButton, in: Capsule())
+                        .padding(.bottom, 20)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                        .accessibilityIdentifier("recordToast")
+                }
             }
-            .multilineTextAlignment(.center)
-            .padding(32)
+            .animation(.easeInOut(duration: 0.2), value: toastMessage)
         }
+    }
+
+    private func recordRow(_ record: SessionRecord) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(formattedDate(record.date))
+                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                    .foregroundStyle(Theme.phoneText.opacity(0.52))
+
+                Text(record.snapshot.rhythm.displayName)
+                    .font(.system(size: 17, weight: .semibold, design: .rounded))
+                    .foregroundStyle(Theme.phoneText)
+                    .accessibilityIdentifier("recordRhythmTitle")
+
+                HStack(spacing: 8) {
+                    Text("实际时长 \(formattedDuration(record.durationSeconds))")
+                    Text("已完成")
+                }
+                .font(.system(size: 13, weight: .medium, design: .rounded))
+                .foregroundStyle(Theme.phoneText.opacity(0.58))
+            }
+
+            Spacer()
+
+            Text("切换节奏")
+                .font(.system(size: 13, weight: .semibold, design: .rounded))
+                .foregroundStyle(Theme.accent.opacity(0.9))
+        }
+        .contentShape(Rectangle())
+        .padding(.vertical, 6)
+    }
+
+    private func select(_ record: SessionRecord) {
+        switch session.loadSessionRecord(id: record.id) {
+        case .selected:
+            showToast("已切换当前节奏")
+        case .blockedByActiveSession:
+            showToast(activeSessionGuardToast)
+        case .notFound:
+            break
+        }
+    }
+
+    private func showToast(_ message: String) {
+        toastMessage = message
+        let token = UUID()
+        toastToken = token
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(2.5))
+            guard toastToken == token else { return }
+            toastMessage = nil
+        }
+    }
+
+    private func formattedDate(_ date: Date) -> String {
+        date.formatted(
+            .dateTime
+                .year()
+                .month()
+                .day()
+                .hour()
+                .minute()
+        )
+    }
+
+    private func formattedDuration(_ duration: TimeInterval) -> String {
+        let totalSeconds = max(0, Int(duration.rounded(.down)))
+        return String(
+            format: "%02d:%02d",
+            totalSeconds / 60,
+            totalSeconds % 60
+        )
     }
 }

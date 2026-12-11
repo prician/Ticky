@@ -26,11 +26,18 @@ public enum RhythmSelectionOutcome: Equatable, Sendable {
     case notFound
 }
 
+public enum SessionRecordSelectionOutcome: Equatable, Sendable {
+    case selected
+    case blockedByActiveSession
+    case notFound
+}
+
 @MainActor
 @Observable
 public final class MetronomeSession {
     public private(set) var savedRhythms: [Rhythm]
     public private(set) var currentRhythm: Rhythm
+    public private(set) var sessionRecords: [SessionRecord]
     public private(set) var state: MetronomeSessionState = .idle
     public private(set) var error: MetronomeSessionError?
     public private(set) var activeSnapshot: RhythmSnapshot?
@@ -39,6 +46,7 @@ public final class MetronomeSession {
     private let audioPlaybackService: any AudioPlaybackService
     private let bpmStorage: any BPMStorage
     private let rhythmStorage: (any RhythmStorage)?
+    private let sessionRecordStorage: (any SessionRecordStorage)?
     private let clock: any MetronomeSessionClock
     private var pendingSyncedBPM: BPM?
     private var accumulatedPlaybackSeconds: TimeInterval = 0
@@ -66,6 +74,7 @@ public final class MetronomeSession {
     public convenience init(
         audioPlaybackService: any AudioPlaybackService,
         bpmStorage: any BPMStorage,
+        sessionRecordStorage: (any SessionRecordStorage)? = nil,
         clock: any MetronomeSessionClock = SystemMetronomeSessionClock()
     ) {
         let bpm = bpmStorage.loadBPM().flatMap(BPM.init) ?? .defaultValue
@@ -74,7 +83,11 @@ public final class MetronomeSession {
             audioPlaybackService: audioPlaybackService,
             savedRhythms: [rhythm],
             currentRhythm: rhythm,
+            sessionRecords: Self.sortedSessionRecords(
+                sessionRecordStorage?.loadSessionRecords() ?? []
+            ),
             rhythmStorage: nil,
+            sessionRecordStorage: sessionRecordStorage,
             bpmStorage: bpmStorage,
             clock: clock
         )
@@ -84,6 +97,7 @@ public final class MetronomeSession {
         audioPlaybackService: any AudioPlaybackService,
         rhythmStorage: any RhythmStorage,
         bpmStorage: any BPMStorage,
+        sessionRecordStorage: (any SessionRecordStorage)? = nil,
         clock: any MetronomeSessionClock = SystemMetronomeSessionClock()
     ) {
         let fallbackBPM = bpmStorage.loadBPM().flatMap(BPM.init) ?? .defaultValue
@@ -101,7 +115,11 @@ public final class MetronomeSession {
             audioPlaybackService: audioPlaybackService,
             savedRhythms: savedRhythms,
             currentRhythm: rhythm,
+            sessionRecords: Self.sortedSessionRecords(
+                sessionRecordStorage?.loadSessionRecords() ?? []
+            ),
             rhythmStorage: rhythmStorage,
+            sessionRecordStorage: sessionRecordStorage,
             bpmStorage: bpmStorage,
             clock: clock
         )
@@ -111,16 +129,20 @@ public final class MetronomeSession {
         audioPlaybackService: any AudioPlaybackService,
         savedRhythms: [Rhythm],
         currentRhythm: Rhythm,
+        sessionRecords: [SessionRecord],
         rhythmStorage: (any RhythmStorage)?,
+        sessionRecordStorage: (any SessionRecordStorage)?,
         bpmStorage: any BPMStorage,
         clock: any MetronomeSessionClock
     ) {
         self.audioPlaybackService = audioPlaybackService
         self.bpmStorage = bpmStorage
         self.rhythmStorage = rhythmStorage
+        self.sessionRecordStorage = sessionRecordStorage
         self.clock = clock
         self.savedRhythms = savedRhythms
         self.currentRhythm = currentRhythm
+        self.sessionRecords = sessionRecords
         audioPlaybackService.onAudioRouteFailure = { [weak self] in
             self?.handleAudioRouteFailure()
         }
@@ -218,6 +240,18 @@ public final class MetronomeSession {
         return .selected
     }
 
+    @discardableResult
+    public func loadSessionRecord(id: UUID) -> SessionRecordSelectionOutcome {
+        guard let record = sessionRecords.first(where: { $0.id == id }) else {
+            return .notFound
+        }
+        guard state == .idle else { return .blockedByActiveSession }
+
+        currentRhythm = record.snapshot.rhythm
+        rhythmStorage?.saveCurrentRhythm(currentRhythm)
+        return .selected
+    }
+
     public func applySyncedBPM(_ bpm: BPM) {
         bpmStorage.saveBPM(bpm)
         switch state {
@@ -268,7 +302,7 @@ public final class MetronomeSession {
         guard state != .idle else { return }
 
         try audioPlaybackService.stop()
-        finishSession(error: nil)
+        finishSession(error: nil, completesRecord: true)
     }
 
     private func startPlayback() {
@@ -293,11 +327,23 @@ public final class MetronomeSession {
         }
     }
 
-    private func finishSession(error: MetronomeSessionError?) {
+    private func finishSession(error: MetronomeSessionError?, completesRecord: Bool) {
         accumulatePlaybackSeconds()
         playbackStartedAt = nil
         lastExecutionDurationSeconds = accumulatedPlaybackSeconds
         accumulatedPlaybackSeconds = 0
+
+        if completesRecord, let snapshot = activeSnapshot {
+            let record = SessionRecord(
+                snapshot: snapshot,
+                date: clock.now(),
+                durationSeconds: lastExecutionDurationSeconds,
+                isCompleted: true
+            )
+            sessionRecords = Self.sortedSessionRecords(sessionRecords + [record])
+            sessionRecordStorage?.saveSessionRecords(sessionRecords)
+        }
+
         activeSnapshot = nil
         state = .idle
         if let pendingSyncedBPM {
@@ -313,6 +359,10 @@ public final class MetronomeSession {
             0,
             clock.now().timeIntervalSince(playbackStartedAt)
         )
+    }
+
+    private static func sortedSessionRecords(_ records: [SessionRecord]) -> [SessionRecord] {
+        records.sorted { $0.date > $1.date }
     }
 
     private func updateCurrentRhythmBPM(_ bpm: BPM) {
@@ -337,6 +387,6 @@ public final class MetronomeSession {
         guard state != .idle else { return }
 
         try? audioPlaybackService.stop()
-        finishSession(error: .audioRouteUnavailable)
+        finishSession(error: .audioRouteUnavailable, completesRecord: false)
     }
 }

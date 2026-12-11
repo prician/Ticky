@@ -1,3 +1,4 @@
+import Foundation
 import XCTest
 
 @MainActor
@@ -258,6 +259,97 @@ final class TickyPhoneUITests: XCTestCase {
         app.buttons["endButton"].tap()
     }
 
+    func test运动记录展示执行快照和实际时长且点击载入不自动开始() {
+        let app = launchApp()
+        app.tabBars.buttons["节奏"].tap()
+
+        let addButton = app.buttons["addRhythmButton"]
+        XCTAssertTrue(addButton.waitForExistence(timeout: 3))
+        addButton.tap()
+
+        let nameField = app.textFields["rhythmNameField"]
+        XCTAssertTrue(nameField.waitForExistence(timeout: 3))
+        nameField.tap()
+        nameField.typeText("记录快照")
+        app.buttons["rhythmBPMIncreaseButton"].tap()
+        app.buttons["saveRhythmButton"].tap()
+
+        let row = app.buttons["rhythmRow_记录快照"]
+        XCTAssertTrue(row.waitForExistence(timeout: 3))
+        row.tap()
+
+        app.tabBars.buttons["节拍"].tap()
+        XCTAssertTrue(app.buttons["startButton"].waitForExistence(timeout: 3))
+        XCTAssertEqual(app.staticTexts["currentRhythmTitle"].label, "记录快照")
+        XCTAssertEqual(app.staticTexts["bpmValue"].label, "181")
+        app.buttons["startButton"].tap()
+        Thread.sleep(forTimeInterval: 1.1)
+        app.buttons["endButton"].tap()
+
+        app.tabBars.buttons["记录"].tap()
+        let recordRow = firstRecordRow(app)
+        XCTAssertTrue(recordRow.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["记录快照"].exists)
+        XCTAssertTrue(app.staticTexts["已完成"].exists)
+        XCTAssertTrue(app.staticTexts["切换节奏"].exists)
+        let duration = app.staticTexts.matching(
+            NSPredicate(format: "label BEGINSWITH %@", "实际时长 ")
+        ).firstMatch
+        XCTAssertTrue(duration.waitForExistence(timeout: 3))
+
+        recordRow.tap()
+        let toast = app.staticTexts["recordToast"]
+        XCTAssertTrue(toast.waitForExistence(timeout: 3))
+        XCTAssertEqual(toast.label, "已切换当前节奏")
+        XCTAssertTrue(app.tabBars.buttons["记录"].isSelected)
+
+        app.tabBars.buttons["节拍"].tap()
+        XCTAssertEqual(app.staticTexts["currentRhythmTitle"].label, "记录快照")
+        XCTAssertEqual(app.staticTexts["bpmValue"].label, "181")
+        XCTAssertTrue(app.buttons["startButton"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["pauseButton"].exists)
+    }
+
+    func test播放和暂停中点击运动记录被阻止并显示共同Toast() throws {
+        let app = launchApp()
+        app.buttons["startButton"].tap()
+        XCTAssertTrue(app.buttons["pauseButton"].waitForExistence(timeout: 3))
+        app.buttons["endButton"].tap()
+
+        app.tabBars.buttons["记录"].tap()
+        let recordRow = firstRecordRow(app)
+        XCTAssertTrue(recordRow.waitForExistence(timeout: 3))
+
+        app.tabBars.buttons["节拍"].tap()
+        let startButton = app.buttons["startButton"]
+        XCTAssertTrue(startButton.waitForExistence(timeout: 3))
+        startButton.tap()
+        XCTAssertTrue(app.buttons["pauseButton"].waitForExistence(timeout: 3))
+        let originalRhythm = app.staticTexts["currentRhythmTitle"].label
+
+        app.tabBars.buttons["记录"].tap()
+        recordRow.tap()
+        let toast = app.staticTexts["recordToast"]
+        XCTAssertTrue(toast.waitForExistence(timeout: 3))
+        XCTAssertEqual(toast.label, "请先结束当前节拍后再切换节奏")
+
+        app.tabBars.buttons["节拍"].tap()
+        XCTAssertTrue(app.buttons["pauseButton"].waitForExistence(timeout: 3))
+        XCTAssertEqual(app.staticTexts["currentRhythmTitle"].label, originalRhythm)
+        app.buttons["pauseButton"].tap()
+        XCTAssertTrue(app.buttons["resumeButton"].waitForExistence(timeout: 3))
+
+        app.tabBars.buttons["记录"].tap()
+        recordRow.tap()
+        XCTAssertTrue(toast.waitForExistence(timeout: 3))
+        XCTAssertEqual(toast.label, "请先结束当前节拍后再切换节奏")
+
+        app.tabBars.buttons["节拍"].tap()
+        XCTAssertTrue(app.buttons["resumeButton"].waitForExistence(timeout: 3))
+        XCTAssertEqual(app.staticTexts["currentRhythmTitle"].label, originalRhythm)
+        app.buttons["endButton"].tap()
+    }
+
     private func launchApp(reset: Bool = true) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = reset ? ["--ui-testing-reset"] : []
@@ -291,6 +383,12 @@ final class TickyPhoneUITests: XCTestCase {
         XCTAssertTrue(toast.waitForExistence(timeout: 3))
         XCTAssertEqual(toast.label, "请先结束当前节拍后再切换节奏")
         XCTAssertTrue(row.exists)
+    }
+
+    private func firstRecordRow(_ app: XCUIApplication) -> XCUIElement {
+        app.buttons.matching(
+            NSPredicate(format: "identifier BEGINSWITH %@", "recordRow_")
+        ).firstMatch
     }
 
     private func moveToBoundary(_ boundary: Int, app: XCUIApplication, slider: XCUIElement) {
