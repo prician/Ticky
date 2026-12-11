@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 import TickyCore
 
@@ -5,6 +6,7 @@ struct MetronomeView: View {
     let session: MetronomeSession
     @State private var showingEndConfirmation = false
     @State private var showingRhythmSelection = false
+    @State private var showingStageProgress = false
 
     private var crownBPM: Binding<Double> {
         Binding(
@@ -24,7 +26,9 @@ struct MetronomeView: View {
                 if session.error == .audioRouteUnavailable {
                     routeErrorView(adapt: adapt)
                 } else {
-                    sessionView(adapt: adapt)
+                    TimelineView(.periodic(from: .now, by: 1)) { _ in
+                        sessionView(adapt: adapt)
+                    }
                 }
             }
         }
@@ -37,6 +41,19 @@ struct MetronomeView: View {
             isContinuous: false,
             isHapticFeedbackEnabled: true
         )
+        .task(id: session.state) {
+            guard session.state == .playing else { return }
+
+            while !Task.isCancelled, session.state == .playing {
+                session.refreshExecutionProgress()
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+        .onChange(of: session.state) { _, state in
+            if state == .idle {
+                showingStageProgress = false
+            }
+        }
         .confirmationDialog(
             "结束节拍会话？",
             isPresented: $showingEndConfirmation,
@@ -56,6 +73,18 @@ struct MetronomeView: View {
     }
 
     private func sessionView(adapt: AdaptiveLayout) -> some View {
+        Group {
+            if session.state != .idle, showingStageProgress, isMultiStage {
+                stageProgressView(adapt: adapt)
+            } else {
+                executionView(adapt: adapt)
+            }
+        }
+        .contentShape(Rectangle())
+        .simultaneousGesture(stageProgressSwipe)
+    }
+
+    private func executionView(adapt: AdaptiveLayout) -> some View {
         VStack(spacing: adapt(6)) {
             if session.state == .idle {
                 Button {
@@ -87,9 +116,39 @@ struct MetronomeView: View {
                     .foregroundStyle(.secondary)
             }
 
+            if session.state != .idle {
+                Text("执行 \(formattedDuration(session.executionDurationSeconds))")
+                    .font(.system(size: adapt(12), weight: .medium, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("executionDurationValue")
+            }
+
+            if isMultiStage {
+                VStack(spacing: adapt(1)) {
+                    Text(session.currentStageName ?? "")
+                        .font(.system(size: adapt(13), weight: .semibold, design: .rounded))
+                        .foregroundStyle(Theme.accent)
+                        .lineLimit(1)
+                        .accessibilityIdentifier("currentStageName")
+                    Text("剩余 \(formattedDuration(session.stageRemainingSeconds))")
+                        .font(.system(size: adapt(11), design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("stageRemainingValue")
+                }
+            }
+
             Text("旋转表冠调节")
                 .font(.system(size: adapt(11), design: .rounded))
                 .foregroundStyle(.secondary)
+
+            if isMultiStage {
+                Text("左滑查看阶段")
+                    .font(.system(size: adapt(10), design: .rounded))
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("showStageProgressHint")
+            }
 
             Spacer(minLength: 0)
 
@@ -101,6 +160,84 @@ struct MetronomeView: View {
         }
         .padding(.horizontal, adapt(12))
         .padding(.vertical, adapt(4))
+    }
+
+    private func stageProgressView(adapt: AdaptiveLayout) -> some View {
+        let stages = session.activeSnapshot?.rhythm.stages ?? []
+
+        return VStack(alignment: .leading, spacing: adapt(6)) {
+            HStack {
+                Text("阶段进度")
+                    .font(.system(size: adapt(13), weight: .semibold, design: .rounded))
+                    .foregroundStyle(Theme.accent)
+                Spacer(minLength: 0)
+                Text("\(session.activeStageIndex + 1)/\(stages.count)")
+                    .font(.system(size: adapt(11), weight: .medium, design: .rounded))
+                    .monospacedDigit()
+            }
+
+            ScrollView {
+                VStack(spacing: adapt(5)) {
+                    ForEach(Array(stages.enumerated()), id: \.element.id) { index, stage in
+                        HStack(spacing: adapt(5)) {
+                            Circle()
+                                .fill(index == session.activeStageIndex ? Theme.accent : Color.secondary)
+                                .frame(width: adapt(5), height: adapt(5))
+                            Text(stage.name)
+                                .font(.system(size: adapt(12), weight: .semibold, design: .rounded))
+                                .lineLimit(1)
+                            Spacer(minLength: 0)
+                            Text("\(stage.bpm.value)")
+                                .font(.system(size: adapt(10), design: .rounded))
+                                .monospacedDigit()
+                        }
+                        .foregroundStyle(
+                            index == session.activeStageIndex ? Color.primary : Color.secondary
+                        )
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("stageProgressRow_\(index)")
+                        .accessibilityValue(
+                            index == session.activeStageIndex ? "当前阶段" : "未开始或已完成"
+                        )
+                    }
+                }
+            }
+
+            Text("右滑返回")
+                .font(.system(size: adapt(10), design: .rounded))
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .center)
+        }
+        .padding(.horizontal, adapt(12))
+        .padding(.vertical, adapt(4))
+        .accessibilityIdentifier("stageProgress")
+    }
+
+    private var stageProgressSwipe: some Gesture {
+        DragGesture(minimumDistance: 20)
+            .onEnded { value in
+                guard isMultiStage, session.state != .idle,
+                      abs(value.translation.width) > abs(value.translation.height) else {
+                    return
+                }
+
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    if value.translation.width < -30 {
+                        showingStageProgress = true
+                    } else if value.translation.width > 30 {
+                        showingStageProgress = false
+                    }
+                }
+            }
+    }
+
+    private var isMultiStage: Bool {
+        (session.activeSnapshot?.rhythm.stages.count ?? 0) > 1
+    }
+
+    private func formattedDuration(_ seconds: TimeInterval) -> String {
+        let totalSeconds = max(0, Int(seconds.rounded(.down)))
+        return String(format: "%02d:%02d", totalSeconds / 60, totalSeconds % 60)
     }
 
     private func routeErrorView(adapt: AdaptiveLayout) -> some View {

@@ -48,6 +48,7 @@ public final class MetronomeSession {
     public private(set) var activeSnapshot: RhythmSnapshot?
     public var onSharedConfigurationChange: ((SharedConfigurationLocalChange) -> Void)?
     public var onSessionRecordCreated: ((SessionRecord) -> Void)?
+    public var onStageTransition: ((RhythmStage) -> Void)?
 
     private let audioPlaybackService: any AudioPlaybackService
     private let bpmStorage: any BPMStorage
@@ -442,6 +443,7 @@ public final class MetronomeSession {
            (try? audioPlaybackService.changeBPM(to: stage.bpm)) != nil {
             liveSessionBPM = stage.bpm
             lastAppliedStageIndex = stageIndex
+            onStageTransition?(stage)
         }
     }
 

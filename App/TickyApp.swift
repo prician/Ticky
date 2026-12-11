@@ -2,6 +2,7 @@ import Foundation
 import SwiftUI
 import TickyCore
 import TickyWatchAudio
+import WatchKit
 
 @main
 struct TickyApp: App {
@@ -35,6 +36,9 @@ struct TickyApp: App {
         }
         session.onSessionRecordCreated = { [weak syncCore] record in
             syncCore?.localChange(.saveSessionRecord(record))
+        }
+        session.onStageTransition = { _ in
+            WKInterfaceDevice.current().play(.directionUp)
         }
         transport.attach(to: syncCore)
         for record in session.sessionRecords {

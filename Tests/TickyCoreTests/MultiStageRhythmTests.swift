@@ -162,13 +162,18 @@ final class MultiStageRhythmTests: XCTestCase {
         let session = makeSession(storage: storage, audio: audio, clock: clock)
 
         session.start()
+        XCTAssertEqual(session.activeSnapshot?.rhythm.stages.map(\.name), ["热身", "跑步"])
         clock.advance(by: 2)
         session.refreshExecutionProgress()
+        XCTAssertEqual(session.activeStageIndex, 0)
+        XCTAssertEqual(session.currentStageName, "热身")
         XCTAssertEqual(session.stageRemainingSeconds, 3, accuracy: 0.000_001)
         XCTAssertEqual(session.executionDurationSeconds, 2, accuracy: 0.000_001)
 
         try session.pause()
         clock.advance(by: 10)
+        XCTAssertEqual(session.activeStageIndex, 0)
+        XCTAssertEqual(session.currentStageName, "热身")
         XCTAssertEqual(session.stageRemainingSeconds, 3, accuracy: 0.000_001)
         XCTAssertEqual(session.executionDurationSeconds, 2, accuracy: 0.000_001)
 
@@ -178,6 +183,86 @@ final class MultiStageRhythmTests: XCTestCase {
         XCTAssertEqual(session.activeStageIndex, 0)
         XCTAssertEqual(session.stageRemainingSeconds, 2, accuracy: 0.000_001)
         XCTAssertEqual(session.executionDurationSeconds, 3, accuracy: 0.000_001)
+    }
+
+    func test阶段切换公开全部阶段和当前阶段且每次切换只触发一次触觉() throws {
+        let stages = [
+            try XCTUnwrap(
+                RhythmStage(name: "热身", durationSeconds: 2, bpm: BPM(160)!)
+            ),
+            try XCTUnwrap(
+                RhythmStage(name: "跑步", durationSeconds: 2, bpm: BPM(180)!)
+            ),
+            try XCTUnwrap(
+                RhythmStage(name: "放松", durationSeconds: 2, bpm: BPM(150)!)
+            ),
+        ]
+        let rhythm = try XCTUnwrap(Rhythm.multiStage(name: "三段跑", stages: stages))
+        let storage = MultiStageStorageSpy(
+            savedRhythms: [rhythm],
+            currentRhythm: rhythm
+        )
+        let audio = MultiStageAudioPlaybackSpy()
+        let clock = MultiStageClock(date: Date(timeIntervalSince1970: 1_000))
+        let session = makeSession(storage: storage, audio: audio, clock: clock)
+        var transitions: [String] = []
+        session.onStageTransition = { transitions.append($0.name) }
+
+        session.start()
+        XCTAssertEqual(session.activeSnapshot?.rhythm.stages, stages)
+
+        clock.advance(by: 2)
+        session.refreshExecutionProgress()
+        XCTAssertEqual(session.activeStageIndex, 1)
+        XCTAssertEqual(session.currentStageName, "跑步")
+        XCTAssertEqual(transitions, ["跑步"])
+
+        session.refreshExecutionProgress()
+        XCTAssertEqual(transitions, ["跑步"])
+
+        clock.advance(by: 2)
+        session.refreshExecutionProgress()
+        XCTAssertEqual(session.activeStageIndex, 2)
+        XCTAssertEqual(session.currentStageName, "放松")
+        XCTAssertEqual(transitions, ["跑步", "放松"])
+    }
+
+    func test多段播放中调速只影响当前会话且下一阶段从配置BPM开始() throws {
+        let stages = [
+            try XCTUnwrap(
+                RhythmStage(name: "热身", durationSeconds: 2, bpm: BPM(160)!)
+            ),
+            try XCTUnwrap(
+                RhythmStage(name: "跑步", durationSeconds: 2, bpm: BPM(180)!)
+            ),
+        ]
+        let rhythm = try XCTUnwrap(Rhythm.multiStage(name: "两段跑", stages: stages))
+        let storage = MultiStageStorageSpy(
+            savedRhythms: [rhythm],
+            currentRhythm: rhythm
+        )
+        let audio = MultiStageAudioPlaybackSpy()
+        let clock = MultiStageClock(date: Date(timeIntervalSince1970: 1_000))
+        let session = makeSession(storage: storage, audio: audio, clock: clock)
+        let savedRhythm = session.currentRhythm
+        var sharedChanges: [SharedConfigurationLocalChange] = []
+        session.onSharedConfigurationChange = { sharedChanges.append($0) }
+
+        session.start()
+        session.setBPM(200)
+        XCTAssertEqual(session.bpm, BPM(200)!)
+        XCTAssertEqual(session.currentRhythm, savedRhythm)
+        XCTAssertTrue(sharedChanges.isEmpty)
+        XCTAssertEqual(audio.changedBPMs, [BPM(200)!])
+
+        clock.advance(by: 2)
+        session.refreshExecutionProgress()
+        XCTAssertEqual(session.activeStageIndex, 1)
+        XCTAssertEqual(session.currentStageName, "跑步")
+        XCTAssertEqual(session.bpm, BPM(180)!)
+        XCTAssertEqual(audio.changedBPMs, [BPM(200)!, BPM(180)!])
+        XCTAssertEqual(session.currentRhythm, savedRhythm)
+        XCTAssertTrue(sharedChanges.isEmpty)
     }
 
     private func makeSession(
