@@ -236,25 +236,58 @@ private struct WatchRhythmSelectionView: View {
     let session: MetronomeSession
     @Binding var isPresented: Bool
 
+    private var candidates: [RhythmCandidate] {
+        RecentRhythmCandidates(
+            currentSelection: session.currentRhythm,
+            sessionRecords: session.sessionRecords
+        ).candidates
+    }
+
     var body: some View {
         NavigationStack {
-            List(session.savedRhythms) { rhythm in
+            List(candidates) { candidate in
                 Button {
-                    guard session.selectRhythm(id: rhythm.id) == .selected else { return }
-                    isPresented = false
+                    switch candidate.source {
+                    case .recentSelection:
+                        isPresented = false
+                    case .recentUse:
+                        guard let recordID = candidate.recordID,
+                              session.loadSessionRecord(id: recordID) == .selected
+                        else {
+                            return
+                        }
+                        isPresented = false
+                    }
                 } label: {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(rhythm.displayName)
+                        Text(candidate.rhythm.displayName)
                             .font(.system(size: 15, weight: .semibold, design: .rounded))
-                        Text(rhythm.stageSummary)
-                            .font(.system(size: 11, design: .rounded))
-                            .foregroundStyle(.secondary)
+                        HStack(spacing: 4) {
+                            Text(candidate.source.displayName)
+                            Text("·")
+                            Text(candidate.rhythm.stageSummary)
+                        }
+                        .font(.system(size: 11, design: .rounded))
+                        .foregroundStyle(.secondary)
                     }
                 }
                 .buttonStyle(.plain)
-                .accessibilityIdentifier("rhythmSelectionRow_\(rhythm.id.uuidString)")
+                .accessibilityIdentifier(
+                    "rhythmSelectionRow_\(candidate.rhythm.id.uuidString)"
+                )
             }
             .navigationTitle("选择节奏")
+        }
+    }
+}
+
+private extension RhythmCandidateSource {
+    var displayName: String {
+        switch self {
+        case .recentSelection:
+            "最近选择"
+        case .recentUse:
+            "最近使用"
         }
     }
 }
