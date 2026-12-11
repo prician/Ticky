@@ -159,7 +159,29 @@ public struct Rhythm: Identifiable, Equatable, Codable, Sendable {
         return "节奏"
     }
 
+    public var typeDisplayName: String {
+        isSingleStage ? "单段节奏" : "多段节奏"
+    }
+
+    public var summary: String {
+        if let bpm = singleStageBPM {
+            return "\(typeDisplayName) · \(bpm.value) BPM"
+        }
+
+        let totalSeconds = stages.reduce(0) { $0 + $1.durationSeconds }
+        let totalMinutes = totalSeconds / 60
+        return "\(typeDisplayName) · \(totalMinutes) 分钟"
+    }
+
     public func replacingSingleStageBPM(_ bpm: BPM) -> Rhythm? {
+        replacingSingleStage(name: name, bpm: bpm, updatedAt: Date())
+    }
+
+    public func replacingSingleStage(
+        name: String?,
+        bpm: BPM,
+        updatedAt: Date
+    ) -> Rhythm? {
         guard let stage = stages.first, stages.count == 1 else { return nil }
         let replacementStages = [
             RhythmStage(
@@ -174,7 +196,7 @@ public struct Rhythm: Identifiable, Equatable, Codable, Sendable {
             id: id,
             name: name,
             stages: replacementStages,
-            updatedAt: Date(),
+            updatedAt: updatedAt,
             deletedAt: deletedAt
         )
     }
@@ -191,6 +213,8 @@ public struct RhythmSnapshot: Equatable, Codable, Sendable {
 }
 
 public protocol RhythmStorage {
+    func loadSavedRhythms() -> [Rhythm]
+    func saveSavedRhythms(_ rhythms: [Rhythm])
     func loadCurrentRhythm() -> Rhythm?
     func saveCurrentRhythm(_ rhythm: Rhythm)
 }

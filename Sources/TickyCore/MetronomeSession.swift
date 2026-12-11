@@ -20,9 +20,16 @@ public enum MetronomeSessionError: Error, Equatable, Sendable {
     case audioRouteUnavailable
 }
 
+public enum RhythmSelectionOutcome: Equatable, Sendable {
+    case selected
+    case blockedByActiveSession
+    case notFound
+}
+
 @MainActor
 @Observable
 public final class MetronomeSession {
+    public private(set) var savedRhythms: [Rhythm]
     public private(set) var currentRhythm: Rhythm
     public private(set) var state: MetronomeSessionState = .idle
     public private(set) var error: MetronomeSessionError?
@@ -65,6 +72,7 @@ public final class MetronomeSession {
         let rhythm = Rhythm.singleStage(bpm: bpm)!
         self.init(
             audioPlaybackService: audioPlaybackService,
+            savedRhythms: [rhythm],
             currentRhythm: rhythm,
             rhythmStorage: nil,
             bpmStorage: bpmStorage,
@@ -79,10 +87,19 @@ public final class MetronomeSession {
         clock: any MetronomeSessionClock = SystemMetronomeSessionClock()
     ) {
         let fallbackBPM = bpmStorage.loadBPM().flatMap(BPM.init) ?? .defaultValue
+        let storedRhythms = rhythmStorage.loadSavedRhythms()
         let rhythm = rhythmStorage.loadCurrentRhythm()
             ?? Rhythm.singleStage(bpm: fallbackBPM)!
+        var savedRhythms = storedRhythms
+        if let index = savedRhythms.firstIndex(where: { $0.id == rhythm.id }) {
+            savedRhythms[index] = rhythm
+        } else {
+            savedRhythms.append(rhythm)
+        }
+        rhythmStorage.saveSavedRhythms(savedRhythms)
         self.init(
             audioPlaybackService: audioPlaybackService,
+            savedRhythms: savedRhythms,
             currentRhythm: rhythm,
             rhythmStorage: rhythmStorage,
             bpmStorage: bpmStorage,
@@ -92,6 +109,7 @@ public final class MetronomeSession {
 
     private init(
         audioPlaybackService: any AudioPlaybackService,
+        savedRhythms: [Rhythm],
         currentRhythm: Rhythm,
         rhythmStorage: (any RhythmStorage)?,
         bpmStorage: any BPMStorage,
@@ -101,6 +119,7 @@ public final class MetronomeSession {
         self.bpmStorage = bpmStorage
         self.rhythmStorage = rhythmStorage
         self.clock = clock
+        self.savedRhythms = savedRhythms
         self.currentRhythm = currentRhythm
         audioPlaybackService.onAudioRouteFailure = { [weak self] in
             self?.handleAudioRouteFailure()
@@ -112,6 +131,84 @@ public final class MetronomeSession {
         updateCurrentRhythmBPM(bpm)
         bpmStorage.saveBPM(bpm)
         onLocalBPMChange?(bpm)
+    }
+
+    @discardableResult
+    public func createSingleStageRhythm(name: String?, bpm: BPM) -> Rhythm? {
+        guard let rhythm = Rhythm.singleStage(
+            bpm: bpm,
+            name: name,
+            updatedAt: clock.now()
+        ) else {
+            return nil
+        }
+        savedRhythms.append(rhythm)
+        rhythmStorage?.saveSavedRhythms(savedRhythms)
+        return rhythm
+    }
+
+    @discardableResult
+    public func updateSingleStageRhythm(
+        id: UUID,
+        name: String?,
+        bpm: BPM
+    ) -> Rhythm? {
+        guard let index = savedRhythms.firstIndex(where: { $0.id == id }),
+              let updatedRhythm = savedRhythms[index].replacingSingleStage(
+                  name: name,
+                  bpm: bpm,
+                  updatedAt: clock.now()
+              )
+        else {
+            return nil
+        }
+
+        savedRhythms[index] = updatedRhythm
+        rhythmStorage?.saveSavedRhythms(savedRhythms)
+        if currentRhythm.id == id {
+            currentRhythm = updatedRhythm
+            rhythmStorage?.saveCurrentRhythm(updatedRhythm)
+        }
+        return updatedRhythm
+    }
+
+    @discardableResult
+    public func deleteRhythm(id: UUID) -> Bool {
+        guard let index = savedRhythms.firstIndex(where: { $0.id == id }) else {
+            return false
+        }
+
+        let deletingCurrentRhythm = currentRhythm.id == id
+        savedRhythms.remove(at: index)
+        if deletingCurrentRhythm {
+            let fallback: Rhythm
+            if savedRhythms.isEmpty {
+                fallback = Rhythm.singleStage(
+                    bpm: .defaultValue,
+                    updatedAt: clock.now()
+                )!
+                savedRhythms.append(fallback)
+            } else {
+                fallback = savedRhythms[min(index, savedRhythms.count - 1)]
+            }
+            currentRhythm = fallback
+            rhythmStorage?.saveCurrentRhythm(fallback)
+        }
+        rhythmStorage?.saveSavedRhythms(savedRhythms)
+        return true
+    }
+
+    @discardableResult
+    public func selectRhythm(id: UUID) -> RhythmSelectionOutcome {
+        guard let rhythm = savedRhythms.first(where: { $0.id == id }) else {
+            return .notFound
+        }
+        guard id != currentRhythm.id else { return .selected }
+        guard state == .idle else { return .blockedByActiveSession }
+
+        currentRhythm = rhythm
+        rhythmStorage?.saveCurrentRhythm(rhythm)
+        return .selected
     }
 
     public func applySyncedBPM(_ bpm: BPM) {
@@ -212,10 +309,20 @@ public final class MetronomeSession {
     }
 
     private func updateCurrentRhythmBPM(_ bpm: BPM) {
-        guard let updatedRhythm = currentRhythm.replacingSingleStageBPM(bpm) else {
+        guard let updatedRhythm = currentRhythm.replacingSingleStage(
+            name: currentRhythm.name,
+            bpm: bpm,
+            updatedAt: clock.now()
+        ) else {
             return
         }
         currentRhythm = updatedRhythm
+        if let index = savedRhythms.firstIndex(where: { $0.id == updatedRhythm.id }) {
+            savedRhythms[index] = updatedRhythm
+        } else {
+            savedRhythms.append(updatedRhythm)
+        }
+        rhythmStorage?.saveSavedRhythms(savedRhythms)
         rhythmStorage?.saveCurrentRhythm(updatedRhythm)
     }
 

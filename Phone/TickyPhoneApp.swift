@@ -12,6 +12,9 @@ struct TickyPhoneApp: App {
 
     init() {
         let defaults = UserDefaults.standard
+        if ProcessInfo.processInfo.arguments.contains("--ui-testing-reset") {
+            defaults.removePersistentDomain(forName: Bundle.main.bundleIdentifier ?? "")
+        }
         let storage = UserDefaultsBPMSyncStorage(defaults: defaults)
 
         let session = MetronomeSession(
@@ -64,10 +67,7 @@ private struct PhoneTabShell: View {
                     Label("节拍", systemImage: "metronome")
                 }
 
-            PhonePlaceholderTab(
-                title: "节奏",
-                message: "我的节奏将在后续切片中提供"
-            )
+            PhoneRhythmsTab(session: session)
             .tabItem {
                 Label("节奏", systemImage: "music.note.list")
             }
@@ -349,6 +349,257 @@ private struct PhoneMetronomeTab: View {
             Theme.accent
         case .unavailable:
             Theme.phoneText.opacity(0.42)
+        }
+    }
+}
+
+private struct PhoneRhythmsTab: View {
+    let session: MetronomeSession
+
+    @State private var editor: RhythmEditorMode?
+    @State private var toastMessage: String?
+    @State private var toastToken = UUID()
+
+    var body: some View {
+        NavigationStack {
+            ZStack(alignment: .bottom) {
+                Theme.phoneBackground.ignoresSafeArea()
+
+                List {
+                    ForEach(session.savedRhythms) { rhythm in
+                        Button {
+                            select(rhythm)
+                        } label: {
+                            rhythmRow(rhythm)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("rhythmRow_\(rhythm.displayName)")
+                        .listRowBackground(Color.white.opacity(0.7))
+                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                            Button(role: .destructive) {
+                                session.deleteRhythm(id: rhythm.id)
+                            } label: {
+                                Label("删除", systemImage: "trash")
+                            }
+
+                            Button {
+                                editor = .edit(rhythm)
+                            } label: {
+                                Label("编辑", systemImage: "pencil")
+                            }
+                            .tint(.blue)
+                        }
+                    }
+                }
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
+                .navigationTitle("我的节奏")
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button {
+                            editor = .create
+                        } label: {
+                            Image(systemName: "plus")
+                        }
+                        .accessibilityLabel("创建节奏")
+                        .accessibilityIdentifier("addRhythmButton")
+                    }
+                }
+
+                if let toastMessage {
+                    Text(toastMessage)
+                        .font(.system(size: 14, weight: .semibold, design: .rounded))
+                        .foregroundStyle(Theme.onSecondaryButton)
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 11)
+                        .background(Theme.secondaryButton, in: Capsule())
+                        .padding(.bottom, 20)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                        .accessibilityIdentifier("rhythmToast")
+                }
+            }
+            .animation(.easeInOut(duration: 0.2), value: toastMessage)
+            .sheet(item: $editor) { mode in
+                PhoneRhythmEditor(mode: mode) { name, bpm in
+                    switch mode {
+                    case .create:
+                        session.createSingleStageRhythm(name: name, bpm: bpm)
+                    case .edit(let rhythm):
+                        session.updateSingleStageRhythm(
+                            id: rhythm.id,
+                            name: name,
+                            bpm: bpm
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private func rhythmRow(_ rhythm: Rhythm) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(rhythm.displayName)
+                    .font(.system(size: 17, weight: .semibold, design: .rounded))
+                    .foregroundStyle(Theme.phoneText)
+
+                Text(rhythm.summary)
+                    .font(.system(size: 13, weight: .medium, design: .rounded))
+                    .foregroundStyle(Theme.phoneText.opacity(0.58))
+            }
+
+            Spacer()
+
+            if rhythm.id == session.currentRhythm.id {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(Theme.accent)
+                    .accessibilityLabel("当前节奏")
+            }
+        }
+        .contentShape(Rectangle())
+        .padding(.vertical, 5)
+    }
+
+    private func select(_ rhythm: Rhythm) {
+        switch session.selectRhythm(id: rhythm.id) {
+        case .selected:
+            showToast("已切换当前节奏")
+        case .blockedByActiveSession:
+            showToast("请先结束当前节拍后再切换节奏")
+        case .notFound:
+            break
+        }
+    }
+
+    private func showToast(_ message: String) {
+        toastMessage = message
+        let token = UUID()
+        toastToken = token
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(2.5))
+            guard toastToken == token else { return }
+            toastMessage = nil
+        }
+    }
+}
+
+private enum RhythmEditorMode: Identifiable {
+    case create
+    case edit(Rhythm)
+
+    var id: String {
+        switch self {
+        case .create:
+            "create"
+        case .edit(let rhythm):
+            rhythm.id.uuidString
+        }
+    }
+
+    var rhythm: Rhythm? {
+        switch self {
+        case .create:
+            nil
+        case .edit(let rhythm):
+            rhythm
+        }
+    }
+}
+
+private struct PhoneRhythmEditor: View {
+    @Environment(\.dismiss) private var dismiss
+
+    let mode: RhythmEditorMode
+    let onSave: (String?, BPM) -> Void
+
+    @State private var name: String
+    @State private var bpmValue: Int
+
+    init(mode: RhythmEditorMode, onSave: @escaping (String?, BPM) -> Void) {
+        self.mode = mode
+        self.onSave = onSave
+        _name = State(initialValue: mode.rhythm?.name ?? "")
+        _bpmValue = State(
+            initialValue: mode.rhythm?.singleStageBPM?.value
+                ?? BPM.defaultValue.value
+        )
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("单段节奏") {
+                    TextField("名称（可选）", text: $name)
+                        .accessibilityIdentifier("rhythmNameField")
+
+                    HStack(spacing: 16) {
+                        Button {
+                            bpmValue = max(BPM.minimum, bpmValue - 1)
+                        } label: {
+                            Image(systemName: "minus")
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("减少 BPM")
+                        .accessibilityIdentifier("rhythmBPMDecreaseButton")
+
+                        VStack(spacing: 2) {
+                            Text("\(bpmValue)")
+                                .font(.system(size: 32, weight: .bold, design: .rounded))
+                                .foregroundStyle(Theme.phoneText)
+                                .accessibilityIdentifier("rhythmBPMValue")
+
+                            Text("BPM")
+                                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                                .foregroundStyle(Theme.phoneText.opacity(0.55))
+                        }
+                        .frame(maxWidth: .infinity)
+
+                        Button {
+                            bpmValue = min(BPM.maximum, bpmValue + 1)
+                        } label: {
+                            Image(systemName: "plus")
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("增加 BPM")
+                        .accessibilityIdentifier("rhythmBPMIncreaseButton")
+                    }
+                    .frame(height: 54)
+
+                    Slider(
+                        value: Binding(
+                            get: { Double(bpmValue) },
+                            set: { bpmValue = Int($0.rounded()) }
+                        ),
+                        in: Double(BPM.minimum)...Double(BPM.maximum),
+                        step: 1
+                    )
+                    .tint(Theme.accent)
+                    .accessibilityLabel("单段节奏 BPM")
+                    .accessibilityIdentifier("rhythmBPMSlider")
+                }
+            }
+            .navigationTitle(mode.rhythm == nil ? "创建单段节奏" : "编辑单段节奏")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") {
+                        dismiss()
+                    }
+                    .accessibilityIdentifier("cancelRhythmButton")
+                }
+
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("保存") {
+                        guard let bpm = BPM(bpmValue) else { return }
+                        onSave(name, bpm)
+                        dismiss()
+                    }
+                    .accessibilityIdentifier("saveRhythmButton")
+                }
+            }
         }
     }
 }

@@ -2,6 +2,7 @@ import Foundation
 
 public struct UserDefaultsBPMSyncStorage: BPMStorage, BPMSyncRecordStorage, RhythmStorage {
     private static let bpmKey = "ticky.bpm"
+    private static let savedRhythmsKey = "ticky.rhythms"
     private static let currentRhythmKey = "ticky.rhythm.current"
     private static let modifiedAtKey = "ticky.bpm.modifiedAt"
     private static let sourceIDKey = "ticky.bpm.sourceID"
@@ -20,6 +21,22 @@ public struct UserDefaultsBPMSyncStorage: BPMStorage, BPMSyncRecordStorage, Rhyt
 
     nonisolated public func saveBPM(_ bpm: BPM) {
         defaults.set(bpm.value, forKey: Self.bpmKey)
+    }
+
+    nonisolated public func loadSavedRhythms() -> [Rhythm] {
+        guard let data = defaults.data(forKey: Self.savedRhythmsKey),
+              let rhythms = try? JSONDecoder().decode([Rhythm].self, from: data)
+        else {
+            return []
+        }
+        return rhythms.filter { $0.deletedAt == nil }
+    }
+
+    nonisolated public func saveSavedRhythms(_ rhythms: [Rhythm]) {
+        let availableRhythms = rhythms.filter { $0.deletedAt == nil }
+        if let data = try? JSONEncoder().encode(availableRhythms) {
+            defaults.set(data, forKey: Self.savedRhythmsKey)
+        }
     }
 
     nonisolated public func loadCurrentRhythm() -> Rhythm? {
@@ -100,6 +117,7 @@ public struct UserDefaultsBPMSyncStorage: BPMStorage, BPMSyncRecordStorage, Rhyt
 
     nonisolated public func reset() {
         defaults.removeObject(forKey: Self.bpmKey)
+        defaults.removeObject(forKey: Self.savedRhythmsKey)
         defaults.removeObject(forKey: Self.currentRhythmKey)
         defaults.removeObject(forKey: Self.modifiedAtKey)
         defaults.removeObject(forKey: Self.sourceIDKey)

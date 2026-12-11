@@ -3,7 +3,7 @@ import XCTest
 @MainActor
 final class TickyPhoneUITests: XCTestCase {
     func test00首次启动显示默认180BPM() {
-        // 首次安装状态由模拟器侧卸载 App 保证；测试进程内卸载后无法重装。
+        // 每个 UI 测试通过启动参数清除持久化状态，保证首次展示独立可重复。
         let app = launchApp()
 
         XCTAssertEqual(app.staticTexts["bpmValue"].label, "180")
@@ -76,6 +76,7 @@ final class TickyPhoneUITests: XCTestCase {
         let finalBPM = app.staticTexts["bpmValue"].label
 
         app.terminate()
+        app.launchArguments = []
         app.launch()
 
         XCTAssertTrue(app.staticTexts["bpmValue"].waitForExistence(timeout: 3))
@@ -118,8 +119,110 @@ final class TickyPhoneUITests: XCTestCase {
         XCTAssertTrue(app.buttons["startButton"].waitForExistence(timeout: 3))
     }
 
-    private func launchApp() -> XCUIApplication {
+    func test节奏Tab支持创建编辑左滑删除和选择且不自动播放() {
+        let app = launchApp()
+        app.tabBars.buttons["节奏"].tap()
+
+        let defaultRow = app.buttons["rhythmRow_180 BPM"]
+        XCTAssertTrue(defaultRow.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["单段节奏 · 180 BPM"].exists)
+
+        let addButton = app.buttons["addRhythmButton"]
+        XCTAssertTrue(addButton.waitForExistence(timeout: 3))
+        addButton.tap()
+
+        let nameField = app.textFields["rhythmNameField"]
+        XCTAssertTrue(nameField.waitForExistence(timeout: 3))
+        nameField.tap()
+        nameField.typeText("轻松跑")
+
+        let increase = app.buttons["rhythmBPMIncreaseButton"]
+        XCTAssertTrue(increase.waitForExistence(timeout: 3))
+        increase.tap()
+        XCTAssertEqual(app.staticTexts["rhythmBPMValue"].label, "181")
+        app.buttons["saveRhythmButton"].tap()
+
+        let createdRow = app.buttons["rhythmRow_轻松跑"]
+        XCTAssertTrue(createdRow.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["单段节奏 · 181 BPM"].exists)
+
+        createdRow.tap()
+        XCTAssertTrue(app.staticTexts["rhythmToast"].waitForExistence(timeout: 3))
+        XCTAssertEqual(app.staticTexts["rhythmToast"].label, "已切换当前节奏")
+
+        app.tabBars.buttons["节拍"].tap()
+        XCTAssertEqual(app.staticTexts["currentRhythmTitle"].label, "轻松跑")
+        XCTAssertEqual(app.staticTexts["bpmValue"].label, "181")
+        XCTAssertTrue(app.buttons["startButton"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["pauseButton"].exists)
+
+        app.tabBars.buttons["节奏"].tap()
+        XCTAssertTrue(createdRow.waitForExistence(timeout: 3))
+        createdRow.swipeLeft()
+
+        let editAction = app.buttons["编辑"]
+        XCTAssertTrue(editAction.waitForExistence(timeout: 3))
+        editAction.tap()
+
+        let editIncrease = app.buttons["rhythmBPMIncreaseButton"]
+        XCTAssertTrue(editIncrease.waitForExistence(timeout: 3))
+        editIncrease.tap()
+        app.buttons["saveRhythmButton"].tap()
+        XCTAssertTrue(app.staticTexts["单段节奏 · 182 BPM"].waitForExistence(timeout: 3))
+
+        let editedRow = app.buttons["rhythmRow_轻松跑"]
+        XCTAssertTrue(editedRow.waitForExistence(timeout: 3))
+        editedRow.swipeLeft()
+
+        let deleteAction = app.buttons["删除"]
+        XCTAssertTrue(deleteAction.waitForExistence(timeout: 3))
+        deleteAction.tap()
+
+        app.tabBars.buttons["节拍"].tap()
+        XCTAssertEqual(app.staticTexts["currentRhythmTitle"].label, "180 BPM")
+        XCTAssertEqual(app.staticTexts["bpmValue"].label, "180")
+        XCTAssertTrue(app.buttons["startButton"].waitForExistence(timeout: 3))
+    }
+
+    func test播放中切换节奏被阻止并显示PRD提示() {
+        let app = launchApp()
+        app.tabBars.buttons["节奏"].tap()
+
+        let addButton = app.buttons["addRhythmButton"]
+        XCTAssertTrue(addButton.waitForExistence(timeout: 3))
+        addButton.tap()
+
+        let nameField = app.textFields["rhythmNameField"]
+        XCTAssertTrue(nameField.waitForExistence(timeout: 3))
+        nameField.tap()
+        nameField.typeText("临时节奏")
+        app.buttons["saveRhythmButton"].tap()
+
+        app.tabBars.buttons["节拍"].tap()
+        let startButton = app.buttons["startButton"]
+        XCTAssertTrue(startButton.waitForExistence(timeout: 3))
+        startButton.tap()
+        XCTAssertTrue(app.buttons["pauseButton"].waitForExistence(timeout: 3))
+        let originalRhythm = app.staticTexts["currentRhythmTitle"].label
+
+        app.tabBars.buttons["节奏"].tap()
+        let otherRow = app.buttons["rhythmRow_临时节奏"]
+        XCTAssertTrue(otherRow.waitForExistence(timeout: 3))
+        otherRow.tap()
+
+        let toast = app.staticTexts["rhythmToast"]
+        XCTAssertTrue(toast.waitForExistence(timeout: 3))
+        XCTAssertEqual(toast.label, "请先结束当前节拍后再切换节奏")
+
+        app.tabBars.buttons["节拍"].tap()
+        XCTAssertTrue(app.buttons["pauseButton"].waitForExistence(timeout: 3))
+        XCTAssertEqual(app.staticTexts["currentRhythmTitle"].label, originalRhythm)
+        app.buttons["endButton"].tap()
+    }
+
+    private func launchApp(reset: Bool = true) -> XCUIApplication {
         let app = XCUIApplication()
+        app.launchArguments = reset ? ["--ui-testing-reset"] : []
         app.launch()
 
         let bpmValue = app.staticTexts["bpmValue"]
