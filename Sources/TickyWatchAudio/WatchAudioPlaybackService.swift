@@ -12,6 +12,7 @@ public final class WatchAudioPlaybackService: AudioPlaybackService {
     private var audioSession: AVAudioSession?
     private var routeChangeObserver: NSObjectProtocol?
     private var engineConfigurationObserver: NSObjectProtocol?
+    private var format: AVAudioFormat?
     private var isPlaying = false
 
     public init() {}
@@ -69,11 +70,40 @@ public final class WatchAudioPlaybackService: AudioPlaybackService {
 
             self.engine = engine
             self.player = player
+            self.format = format
             isPlaying = true
             observeAudioRouteChanges(engine: engine, session: session)
         } catch {
             tearDownAudio(deactivateSession: true)
             throw AudioPlaybackError.routeUnavailable
+        }
+    }
+
+    public func changeBPM(to bpm: BPM) throws {
+        guard isPlaying, let player, let format else { return }
+        guard hasUsableAudioRoute() else {
+            failAudioRoute()
+            throw AudioPlaybackError.routeUnavailable
+        }
+
+        do {
+            let buffer = try Self.makeContinuousTickBuffer(
+                sampleRate: format.sampleRate,
+                bpm: bpm,
+                format: format
+            )
+            let wasPlaying = player.isPlaying
+            player.stop()
+            player.scheduleBuffer(
+                buffer,
+                at: AVAudioTime(sampleTime: 0, atRate: format.sampleRate),
+                options: .loops
+            )
+            if wasPlaying {
+                player.play()
+            }
+        } catch {
+            throw AudioPlaybackError.bufferAllocationFailed
         }
     }
 
@@ -159,6 +189,7 @@ public final class WatchAudioPlaybackService: AudioPlaybackService {
         player = nil
         engine = nil
         audioSession = nil
+        format = nil
         isPlaying = false
     }
 

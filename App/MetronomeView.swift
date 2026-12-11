@@ -90,8 +90,6 @@ struct MetronomeView: View {
             Text("旋转表冠调节")
                 .font(.system(size: adapt(11), design: .rounded))
                 .foregroundStyle(.secondary)
-                .opacity(session.state == .idle ? 1 : 0)
-                .accessibilityHidden(session.state != .idle)
 
             Spacer(minLength: 0)
 

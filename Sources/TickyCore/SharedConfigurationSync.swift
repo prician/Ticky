@@ -46,15 +46,47 @@ public struct SharedConfiguration: Codable, Equatable, Sendable {
     public let schemaVersion: Int
     public let rhythms: [SharedRhythmDefinition]
     public let currentSelection: SharedCurrentSelection?
+    public let sessionRecords: [SessionRecord]
 
     public init(
         schemaVersion: Int = Self.schemaVersion,
         rhythms: [SharedRhythmDefinition],
-        currentSelection: SharedCurrentSelection?
+        currentSelection: SharedCurrentSelection?,
+        sessionRecords: [SessionRecord] = []
     ) {
         self.schemaVersion = schemaVersion
         self.rhythms = rhythms
         self.currentSelection = currentSelection
+        self.sessionRecords = sessionRecords
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        schemaVersion = try container.decode(Int.self, forKey: .schemaVersion)
+        rhythms = try container.decode([SharedRhythmDefinition].self, forKey: .rhythms)
+        currentSelection = try container.decodeIfPresent(
+            SharedCurrentSelection.self,
+            forKey: .currentSelection
+        )
+        sessionRecords = try container.decodeIfPresent(
+            [SessionRecord].self,
+            forKey: .sessionRecords
+        ) ?? []
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(schemaVersion, forKey: .schemaVersion)
+        try container.encode(rhythms, forKey: .rhythms)
+        try container.encodeIfPresent(currentSelection, forKey: .currentSelection)
+        try container.encode(sessionRecords, forKey: .sessionRecords)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case schemaVersion
+        case rhythms
+        case currentSelection
+        case sessionRecords
     }
 
     public var visibleRhythms: [Rhythm] {
@@ -126,6 +158,7 @@ public enum SharedConfigurationLocalChange: Equatable, Sendable {
     case saveCurrentRhythm(Rhythm)
     case deleteRhythm(Rhythm, fallback: Rhythm?)
     case selectRhythm(Rhythm)
+    case saveSessionRecord(SessionRecord)
 }
 
 public protocol SharedConfigurationStorage {
@@ -225,7 +258,8 @@ public final class SharedConfigurationSyncCore {
                 updated = SharedConfiguration(
                     schemaVersion: updated.schemaVersion,
                     rhythms: updated.rhythms,
-                    currentSelection: nil
+                    currentSelection: nil,
+                    sessionRecords: updated.sessionRecords
                 )
             }
         case .selectRhythm(let rhythm):
@@ -238,9 +272,22 @@ public final class SharedConfigurationSyncCore {
                 modifiedAt: modifiedAt,
                 in: updated
             )
+        case .saveSessionRecord(let record):
+            guard !updated.sessionRecords.contains(where: { $0.id == record.id }) else {
+                return
+            }
+            updated = SharedConfiguration(
+                schemaVersion: updated.schemaVersion,
+                rhythms: updated.rhythms,
+                currentSelection: updated.currentSelection,
+                sessionRecords: Self.sortedSessionRecords(
+                    updated.sessionRecords + [record]
+                )
+            )
         }
 
         updated = normalized(updated)
+        guard updated != configuration else { return }
         configuration = updated
         storage.saveSharedConfiguration(updated)
         send(updated)
@@ -313,7 +360,10 @@ public final class SharedConfigurationSyncCore {
         merged = SharedConfiguration(
             schemaVersion: merged.schemaVersion,
             rhythms: rhythmRecords,
-            currentSelection: selection
+            currentSelection: selection,
+            sessionRecords: Self.sortedSessionRecords(
+                merged.sessionRecords + incoming.sessionRecords
+            )
         )
         return normalized(merged)
     }
@@ -348,7 +398,8 @@ public final class SharedConfigurationSyncCore {
         configuration = SharedConfiguration(
             schemaVersion: configuration.schemaVersion,
             rhythms: rhythmRecords,
-            currentSelection: configuration.currentSelection
+            currentSelection: configuration.currentSelection,
+            sessionRecords: configuration.sessionRecords
         )
         return record
     }
@@ -386,7 +437,8 @@ public final class SharedConfigurationSyncCore {
         return SharedConfiguration(
             schemaVersion: configuration.schemaVersion,
             rhythms: rhythmRecords,
-            currentSelection: selection
+            currentSelection: selection,
+            sessionRecords: Self.sortedSessionRecords(configuration.sessionRecords)
         )
     }
 
@@ -429,7 +481,8 @@ public final class SharedConfigurationSyncCore {
                 rhythm: rhythm,
                 modifiedAt: modifiedAt,
                 sourceID: sourceID
-            )
+            ),
+            sessionRecords: configuration.sessionRecords
         )
     }
 
@@ -437,6 +490,13 @@ public final class SharedConfigurationSyncCore {
         let now = clock.now()
         guard let date, now <= date else { return now }
         return date.addingTimeInterval(0.001)
+    }
+
+    private static func sortedSessionRecords(_ records: [SessionRecord]) -> [SessionRecord] {
+        var seenIDs = Set<UUID>()
+        return records
+            .filter { seenIDs.insert($0.id).inserted }
+            .sorted { $0.date > $1.date }
     }
 
     private func send(_ configuration: SharedConfiguration) {

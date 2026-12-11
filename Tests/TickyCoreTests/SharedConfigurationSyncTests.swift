@@ -384,6 +384,106 @@ final class SharedConfigurationSyncTests: XCTestCase {
         XCTAssertTrue(audio.startedBPMs.isEmpty)
     }
 
+    func test运动记录通过共享载荷按稳定ID追加并去重() throws {
+        let phoneTransport = InMemorySharedConfigurationTransport()
+        let watchTransport = InMemorySharedConfigurationTransport()
+        phoneTransport.peer = watchTransport
+        watchTransport.peer = phoneTransport
+        let phone = makeCore(
+            sourceID: "phone",
+            storage: SharedConfigurationStorageSpy(),
+            transport: phoneTransport,
+            now: Date(timeIntervalSince1970: 50)
+        )
+        let watch = makeCore(
+            sourceID: "watch",
+            storage: SharedConfigurationStorageSpy(),
+            transport: watchTransport,
+            now: Date(timeIntervalSince1970: 51)
+        )
+        let older = makeSharedRecord(date: 1_000, bpm: 160)
+        let newer = makeSharedRecord(date: 2_000, bpm: 170)
+
+        phone.localChange(.saveSessionRecord(older))
+        phone.localChange(.saveSessionRecord(newer))
+        phone.localChange(.saveSessionRecord(older))
+
+        XCTAssertEqual(
+            watch.configuration.sessionRecords.map(\.id),
+            [newer.id, older.id]
+        )
+        XCTAssertEqual(
+            phone.configuration.sessionRecords.map(\.id),
+            [newer.id, older.id]
+        )
+    }
+
+    func test共享配置载荷包含运动记录但不包含播放状态或实时BPM字段() throws {
+        let record = makeSharedRecord(date: 1_000, bpm: 160)
+        let configuration = SharedConfiguration(
+            rhythms: [SharedRhythmDefinition(
+                rhythm: record.snapshot.rhythm,
+                sourceID: "watch"
+            )],
+            currentSelection: SharedCurrentSelection(
+                rhythm: record.snapshot.rhythm,
+                modifiedAt: record.date,
+                sourceID: "watch"
+            ),
+            sessionRecords: [record]
+        )
+        let payload = SharedConfigurationPayload(configuration: configuration)
+
+        XCTAssertEqual(
+            Set(payload.applicationContext.keys),
+            ["schemaVersion", "configuration"]
+        )
+        let decoded = try XCTUnwrap(
+            SharedConfigurationPayload(applicationContext: payload.applicationContext)
+        )
+        XCTAssertEqual(decoded.configuration.sessionRecords, [record])
+        let data = try XCTUnwrap(payload.applicationContext["configuration"] as? Data)
+        let object = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: data) as? [String: Any]
+        )
+        XCTAssertEqual(
+            Set(object.keys),
+            ["schemaVersion", "rhythms", "currentSelection", "sessionRecords"]
+        )
+        XCTAssertNil(object["playbackState"])
+        XCTAssertNil(object["liveBPM"])
+        XCTAssertNil(object["pauseCommand"])
+        XCTAssertNil(object["endCommand"])
+    }
+
+    func test旧版共享载荷缺少运动记录时仍可解码() throws {
+        let record = makeSharedRecord(date: 1_000, bpm: 160)
+        let configuration = SharedConfiguration(
+            rhythms: [SharedRhythmDefinition(
+                rhythm: record.snapshot.rhythm,
+                sourceID: "watch"
+            )],
+            currentSelection: SharedCurrentSelection(
+                rhythm: record.snapshot.rhythm,
+                modifiedAt: record.date,
+                sourceID: "watch"
+            )
+        )
+        let encoded = try JSONEncoder().encode(configuration)
+        var legacyObject = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: encoded) as? [String: Any]
+        )
+        legacyObject.removeValue(forKey: "sessionRecords")
+        let legacyConfigurationData = try JSONSerialization.data(withJSONObject: legacyObject)
+
+        let payload = try XCTUnwrap(SharedConfigurationPayload(applicationContext: [
+            "schemaVersion": SharedConfiguration.schemaVersion,
+            "configuration": legacyConfigurationData,
+        ]))
+
+        XCTAssertTrue(payload.configuration.sessionRecords.isEmpty)
+    }
+
     func test版本化载荷只包含schema和共享配置数据() {
         let core = makeCore(
             sourceID: "phone",
@@ -407,6 +507,22 @@ final class SharedConfigurationSyncTests: XCTestCase {
             storage: storage,
             transport: transport,
             clock: MutableSharedConfigurationClock(date: now)
+        )
+    }
+
+    private func makeSharedRecord(date: TimeInterval, bpm: Int) -> SessionRecord {
+        let rhythm = Rhythm.singleStage(
+            bpm: BPM(bpm)!,
+            updatedAt: Date(timeIntervalSince1970: date)
+        )!
+        return SessionRecord(
+            snapshot: RhythmSnapshot(
+                rhythm: rhythm,
+                capturedAt: Date(timeIntervalSince1970: date)
+            ),
+            date: Date(timeIntervalSince1970: date),
+            durationSeconds: 60,
+            isCompleted: true
         )
     }
 

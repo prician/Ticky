@@ -47,6 +47,7 @@ public final class MetronomeSession {
     public private(set) var error: MetronomeSessionError?
     public private(set) var activeSnapshot: RhythmSnapshot?
     public var onSharedConfigurationChange: ((SharedConfigurationLocalChange) -> Void)?
+    public var onSessionRecordCreated: ((SessionRecord) -> Void)?
 
     private let audioPlaybackService: any AudioPlaybackService
     private let bpmStorage: any BPMStorage
@@ -58,10 +59,15 @@ public final class MetronomeSession {
     private var playbackStartedAt: Date?
     private var lastExecutionDurationSeconds: TimeInterval = 0
     private var lastAppliedStageIndex = 0
+    private var liveSessionBPM: BPM?
 
     public var bpm: BPM {
-        if state != .idle, let stage = activeStage {
-            return stage.bpm
+        if state != .idle {
+            return liveSessionBPM
+                ?? activeStage?.bpm
+                ?? currentRhythm.singleStageBPM
+                ?? currentRhythm.stages.first?.bpm
+                ?? .defaultValue
         }
         return currentRhythm.singleStageBPM
             ?? currentRhythm.stages.first?.bpm
@@ -178,7 +184,12 @@ public final class MetronomeSession {
     }
 
     public func setBPM(_ value: Int) {
-        guard state == .idle, let bpm = BPM(value) else { return }
+        guard let bpm = BPM(value) else { return }
+        guard state == .idle else {
+            guard (try? audioPlaybackService.changeBPM(to: bpm)) != nil else { return }
+            liveSessionBPM = bpm
+            return
+        }
         guard let updatedRhythm = updateCurrentRhythmBPM(bpm) else { return }
         bpmStorage.saveBPM(bpm)
         onSharedConfigurationChange?(.saveCurrentRhythm(updatedRhythm))
@@ -429,6 +440,7 @@ public final class MetronomeSession {
 
         if let stage = snapshot.rhythm.stages[safe: stageIndex],
            (try? audioPlaybackService.changeBPM(to: stage.bpm)) != nil {
+            liveSessionBPM = stage.bpm
             lastAppliedStageIndex = stageIndex
         }
     }
@@ -440,6 +452,7 @@ public final class MetronomeSession {
         do {
             try audioPlaybackService.start(bpm: bpm)
             activeSnapshot = snapshot
+            liveSessionBPM = bpm
             accumulatedPlaybackSeconds = 0
             lastExecutionDurationSeconds = 0
             lastAppliedStageIndex = 0
@@ -448,6 +461,7 @@ public final class MetronomeSession {
             error = nil
         } catch {
             activeSnapshot = nil
+            liveSessionBPM = nil
             playbackStartedAt = nil
             accumulatedPlaybackSeconds = 0
             lastExecutionDurationSeconds = 0
@@ -471,9 +485,11 @@ public final class MetronomeSession {
             )
             sessionRecords = Self.sortedSessionRecords(sessionRecords + [record])
             sessionRecordStorage?.saveSessionRecords(sessionRecords)
+            onSessionRecordCreated?(record)
         }
 
         activeSnapshot = nil
+        liveSessionBPM = nil
         lastAppliedStageIndex = 0
         state = .idle
         if let pendingSharedConfiguration {
@@ -492,7 +508,10 @@ public final class MetronomeSession {
     }
 
     private static func sortedSessionRecords(_ records: [SessionRecord]) -> [SessionRecord] {
-        records.sorted { $0.date > $1.date }
+        var seenIDs = Set<UUID>()
+        return records
+            .filter { seenIDs.insert($0.id).inserted }
+            .sorted { $0.date > $1.date }
     }
 
     private var activeStage: RhythmStage? {
@@ -561,6 +580,14 @@ public final class MetronomeSession {
         bpmStorage.saveBPM(bpm)
         rhythmStorage?.saveSavedRhythms(savedRhythms)
         rhythmStorage?.saveCurrentRhythm(current)
+        mergeSharedSessionRecords(configuration.sessionRecords)
+    }
+
+    private func mergeSharedSessionRecords(_ records: [SessionRecord]) {
+        let mergedRecords = Self.sortedSessionRecords(sessionRecords + records)
+        guard mergedRecords != sessionRecords else { return }
+        sessionRecords = mergedRecords
+        sessionRecordStorage?.saveSessionRecords(sessionRecords)
     }
 
     private func handleAudioRouteFailure() {

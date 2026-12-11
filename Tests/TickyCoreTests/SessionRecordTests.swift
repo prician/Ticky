@@ -151,11 +151,72 @@ final class SessionRecordTests: XCTestCase {
         XCTAssertEqual(session.state, .paused)
     }
 
+    func testWatch单段实时调速后结束仍记录启动快照与实际播放时长() throws {
+        let audio = SessionRecordAudioPlaybackSpy()
+        let storage = SessionRecordStorageSpy()
+        let clock = SessionRecordClock(date: Date(timeIntervalSince1970: 1_000))
+        let session = makeSession(audio: audio, storage: storage, clock: clock)
+        var createdRecords: [SessionRecord] = []
+        session.onSessionRecordCreated = { createdRecords.append($0) }
+
+        session.start()
+        clock.advance(by: 10)
+        session.setBPM(205)
+        try session.pause()
+        clock.advance(by: 20)
+        session.setBPM(215)
+        try session.resume()
+        clock.advance(by: 5)
+        try session.end()
+
+        let record = try XCTUnwrap(session.sessionRecords.first)
+        XCTAssertEqual(session.state, .idle)
+        XCTAssertEqual(record.snapshot.rhythm.singleStageBPM, BPM(180)!)
+        XCTAssertEqual(record.durationSeconds, 15, accuracy: 0.000_001)
+        XCTAssertEqual(createdRecords, [record])
+        XCTAssertEqual(storage.records, [record])
+    }
+
+    func test待机合并共享运动记录按稳定ID去重并保持倒序() throws {
+        let storage = SessionRecordStorageSpy()
+        let session = makeSession(storage: storage)
+        let older = makeRecord(date: 1_000, bpm: 160, name: "较旧")
+        let newer = makeRecord(date: 2_000, bpm: 170, name: "较新")
+        let sharedRecords = [older, newer, older]
+        let sharedRhythm = newer.snapshot.rhythm
+
+        session.applySharedConfiguration(SharedConfiguration(
+            rhythms: [SharedRhythmDefinition(rhythm: sharedRhythm, sourceID: "watch")],
+            currentSelection: SharedCurrentSelection(
+                rhythm: sharedRhythm,
+                modifiedAt: newer.date,
+                sourceID: "watch"
+            ),
+            sessionRecords: sharedRecords
+        ))
+
+        XCTAssertEqual(session.sessionRecords.map(\.id), [newer.id, older.id])
+        XCTAssertEqual(storage.records.map(\.id), [newer.id, older.id])
+    }
+
     func testUserDefaults运动记录存储可持久化排序后的记录() throws {
         let suiteName = "SessionRecordTests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let storage = UserDefaultsSessionRecordStorage(defaults: defaults)
+        let older = makeRecord(date: 1_000)
+        let newer = makeRecord(date: 2_000)
+
+        storage.saveSessionRecords([older, newer])
+
+        XCTAssertEqual(storage.loadSessionRecords(), [newer, older])
+    }
+
+    func test共享配置存储也可持久化运动记录() throws {
+        let suiteName = "SessionRecordTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let storage = UserDefaultsBPMSyncStorage(defaults: defaults)
         let older = makeRecord(date: 1_000)
         let newer = makeRecord(date: 2_000)
 
@@ -218,6 +279,11 @@ private final class SessionRecordAudioPlaybackSpy: AudioPlaybackService {
     var onAudioRouteFailure: (() -> Void)?
     private(set) var startedBPMs: [BPM] = []
     var startError: Error?
+    private(set) var changedBPMs: [BPM] = []
+
+    func changeBPM(to bpm: BPM) throws {
+        changedBPMs.append(bpm)
+    }
 
     func start(bpm: BPM) throws {
         startedBPMs.append(bpm)

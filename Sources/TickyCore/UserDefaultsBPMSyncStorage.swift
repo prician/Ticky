@@ -2,7 +2,8 @@ import Foundation
 
 public struct UserDefaultsBPMSyncStorage: BPMStorage,
     RhythmStorage,
-    SharedConfigurationStorage {
+    SharedConfigurationStorage,
+    SessionRecordStorage {
     private static let bpmKey = "ticky.bpm"
     private static let savedRhythmsKey = "ticky.rhythms"
     private static let currentRhythmKey = "ticky.rhythm.current"
@@ -10,6 +11,7 @@ public struct UserDefaultsBPMSyncStorage: BPMStorage,
     private static let sourceIDKey = "ticky.bpm.sourceID"
     private static let stableSourceIDKey = "ticky.sync.sourceID"
     private static let sharedConfigurationKey = "ticky.sharedConfiguration"
+    private static let sessionRecordsKey = "ticky.sessionRecords"
 
     private let defaults: UserDefaults
 
@@ -90,6 +92,22 @@ public struct UserDefaultsBPMSyncStorage: BPMStorage,
         defaults.set(data, forKey: Self.sharedConfigurationKey)
     }
 
+    nonisolated public func loadSessionRecords() -> [SessionRecord] {
+        guard let data = defaults.data(forKey: Self.sessionRecordsKey),
+              let records = try? JSONDecoder().decode([SessionRecord].self, from: data)
+        else {
+            return []
+        }
+        return records.sorted { $0.date > $1.date }
+    }
+
+    nonisolated public func saveSessionRecords(_ records: [SessionRecord]) {
+        guard let data = try? JSONEncoder().encode(records.sorted { $0.date > $1.date }) else {
+            return
+        }
+        defaults.set(data, forKey: Self.sessionRecordsKey)
+    }
+
     nonisolated private func reconciledCurrentRhythm(_ rhythm: Rhythm) -> Rhythm {
         guard rhythm.isSingleStage,
               let storedBPM = loadBPM().flatMap(BPM.init),
@@ -132,6 +150,7 @@ public struct UserDefaultsBPMSyncStorage: BPMStorage,
         defaults.removeObject(forKey: Self.modifiedAtKey)
         defaults.removeObject(forKey: Self.sourceIDKey)
         defaults.removeObject(forKey: Self.sharedConfigurationKey)
+        defaults.removeObject(forKey: Self.sessionRecordsKey)
     }
 
     public static func stableSourceID(defaults: UserDefaults) -> String {

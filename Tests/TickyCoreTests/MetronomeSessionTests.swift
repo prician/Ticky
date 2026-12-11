@@ -115,20 +115,55 @@ final class MetronomeSessionTests: XCTestCase {
         XCTAssertEqual(session.bpm.value, 181)
     }
 
-    func test播放中修改BPM不会改变当前会话速度() {
+    func test播放中DigitalCrown调节BPM只影响当前会话且不保存节奏() throws {
         let audio = AudioPlaybackServiceSpy()
         let storage = BPMStorageSpy()
         let session = MetronomeSession(
             audioPlaybackService: audio,
             bpmStorage: storage
         )
-
         session.setBPM(190)
+        let savedRhythm = session.currentRhythm
+        var localChanges: [SharedConfigurationLocalChange] = []
+        session.onSharedConfigurationChange = { localChanges.append($0) }
+
         session.start()
         session.setBPM(200)
 
-        XCTAssertEqual(session.bpm.value, 190)
-        XCTAssertEqual(audio.startedBPMs.map(\.value), [190])
+        XCTAssertEqual(session.bpm, BPM(200)!)
+        XCTAssertEqual(audio.changedBPMs, [BPM(200)!])
+        XCTAssertEqual(session.currentRhythm, savedRhythm)
+        XCTAssertEqual(storage.loadBPM(), 190)
+        XCTAssertTrue(localChanges.isEmpty)
+    }
+
+    func test暂停中DigitalCrown调节BPM只影响当前会话且继续后保持() throws {
+        let audio = AudioPlaybackServiceSpy()
+        let storage = BPMStorageSpy()
+        let session = MetronomeSession(
+            audioPlaybackService: audio,
+            bpmStorage: storage
+        )
+        session.setBPM(190)
+        let savedRhythm = session.currentRhythm
+        var localChanges: [SharedConfigurationLocalChange] = []
+        session.onSharedConfigurationChange = { localChanges.append($0) }
+
+        session.start()
+        try session.pause()
+        session.setBPM(210)
+
+        XCTAssertEqual(session.bpm, BPM(210)!)
+        XCTAssertEqual(audio.changedBPMs, [BPM(210)!])
+        XCTAssertEqual(session.currentRhythm, savedRhythm)
+        XCTAssertEqual(storage.loadBPM(), 190)
+        XCTAssertTrue(localChanges.isEmpty)
+
+        try session.resume()
+
+        XCTAssertEqual(session.bpm, BPM(210)!)
+        XCTAssertEqual(session.currentRhythm, savedRhythm)
+        XCTAssertTrue(localChanges.isEmpty)
     }
 
     func test音频启动成功后节拍会话进入播放且音频播放模块收到180BPM() {
@@ -633,6 +668,7 @@ private enum AudioPlaybackErrorStub: Error {
 private final class AudioPlaybackServiceSpy: AudioPlaybackService {
     var onAudioRouteFailure: (() -> Void)?
     private(set) var startedBPMs: [BPM] = []
+    private(set) var changedBPMs: [BPM] = []
     private(set) var commandLog: [String] = []
     private(set) var pauseCount = 0
     private(set) var resumeCount = 0
@@ -649,6 +685,11 @@ private final class AudioPlaybackServiceSpy: AudioPlaybackService {
         if let startError {
             throw startError
         }
+    }
+
+    func changeBPM(to bpm: BPM) throws {
+        changedBPMs.append(bpm)
+        commandLog.append("changeBPM:\(bpm.value)")
     }
 
     func pause() throws {

@@ -21,13 +21,12 @@ struct TickyPhoneApp: App {
         }
         #endif
         let storage = UserDefaultsBPMSyncStorage(defaults: defaults)
-        let sessionRecordStorage = UserDefaultsSessionRecordStorage(defaults: defaults)
 
         let session = MetronomeSession(
             audioPlaybackService: iPhoneAudioPlaybackService(),
             rhythmStorage: storage,
             bpmStorage: storage,
-            sessionRecordStorage: sessionRecordStorage
+            sessionRecordStorage: storage
         )
         let transport = WatchConnectivitySharedConfigurationTransport()
         let syncCore = SharedConfigurationSyncCore(
@@ -42,7 +41,13 @@ struct TickyPhoneApp: App {
         session.onSharedConfigurationChange = { [weak syncCore] change in
             syncCore?.localChange(change)
         }
+        session.onSessionRecordCreated = { [weak syncCore] record in
+            syncCore?.localChange(.saveSessionRecord(record))
+        }
         transport.attach(to: syncCore)
+        for record in session.sessionRecords {
+            syncCore.localChange(.saveSessionRecord(record))
+        }
         session.applySharedConfiguration(syncCore.configuration)
 
         _session = State(initialValue: session)
