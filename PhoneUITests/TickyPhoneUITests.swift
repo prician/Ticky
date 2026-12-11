@@ -82,11 +82,22 @@ final class TickyPhoneUITests: XCTestCase {
         XCTAssertEqual(app.staticTexts["bpmValue"].label, finalBPM)
     }
 
-    func test页面没有保存播放或远程控制且不虚假同步() {
+    func test启动显示三个Tab且顺序为节拍节奏记录() {
         let app = launchApp()
 
-        XCTAssertTrue(app.staticTexts["watchPrompt"].waitForExistence(timeout: 3))
-        XCTAssertEqual(app.staticTexts["watchPrompt"].label, "在手表上开始")
+        XCTAssertEqual(app.tabBars.count, 1)
+        let tabs = app.tabBars.buttons
+        XCTAssertEqual(tabs.count, 3)
+        XCTAssertEqual(tabs.element(boundBy: 0).label, "节拍")
+        XCTAssertEqual(tabs.element(boundBy: 1).label, "节奏")
+        XCTAssertEqual(tabs.element(boundBy: 2).label, "记录")
+        XCTAssertTrue(tabs["节拍"].isSelected)
+    }
+
+    func test节拍Tab提供开始暂停继续结束且不依赖手表() {
+        let app = launchApp()
+
+        XCTAssertFalse(app.staticTexts["watchPrompt"].exists)
         let syncStatus = app.staticTexts["syncStatus"]
         XCTAssertTrue(syncStatus.waitForExistence(timeout: 3))
         XCTAssertTrue(
@@ -95,12 +106,16 @@ final class TickyPhoneUITests: XCTestCase {
         )
         XCTAssertFalse(app.staticTexts["已同步"].exists)
         XCTAssertFalse(syncStatus.label.contains("对方已接收"))
-        XCTAssertEqual(app.tabBars.count, 0)
+        XCTAssertFalse(app.buttons["保存"].exists)
 
-        for label in ["保存", "播放", "暂停", "继续", "结束"] {
-            XCTAssertFalse(app.buttons[label].exists, "不应出现 \(label) 按钮")
-        }
-        XCTAssertEqual(app.buttons.count, 2)
+        app.buttons["startButton"].tap()
+        XCTAssertTrue(app.buttons["pauseButton"].waitForExistence(timeout: 3))
+        app.buttons["pauseButton"].tap()
+        XCTAssertTrue(app.buttons["resumeButton"].waitForExistence(timeout: 3))
+        app.buttons["resumeButton"].tap()
+        XCTAssertTrue(app.buttons["pauseButton"].waitForExistence(timeout: 3))
+        app.buttons["endButton"].tap()
+        XCTAssertTrue(app.buttons["startButton"].waitForExistence(timeout: 3))
     }
 
     private func launchApp() -> XCUIApplication {

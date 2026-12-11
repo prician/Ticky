@@ -1,4 +1,4 @@
-public struct BPM: Equatable, Sendable {
+public struct BPM: Equatable, Codable, Sendable {
     public static let minimum = 80
     public static let maximum = 240
     public static let defaultValue = BPM(180)!

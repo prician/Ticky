@@ -1,0 +1,146 @@
+import Foundation
+
+public enum AccentPattern: String, Codable, Equatable, Sendable {
+    case none
+    case heavyLight
+}
+
+public struct RhythmStage: Identifiable, Equatable, Codable, Sendable {
+    public let id: UUID
+    public let name: String
+    public let durationSeconds: Int
+    public let bpm: BPM
+    public let accentPattern: AccentPattern
+
+    public init?(
+        id: UUID = UUID(),
+        name: String = "",
+        durationSeconds: Int,
+        bpm: BPM,
+        accentPattern: AccentPattern = .none
+    ) {
+        guard durationSeconds > 0 else { return nil }
+        self.id = id
+        self.name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.durationSeconds = durationSeconds
+        self.bpm = bpm
+        self.accentPattern = accentPattern
+    }
+}
+
+public struct Rhythm: Identifiable, Equatable, Codable, Sendable {
+    public let id: UUID
+    public let name: String?
+    public let stages: [RhythmStage]
+    public let updatedAt: Date
+    public let deletedAt: Date?
+
+    public init?(
+        id: UUID = UUID(),
+        name: String? = nil,
+        stages: [RhythmStage],
+        updatedAt: Date = Date(),
+        deletedAt: Date? = nil
+    ) {
+        guard !stages.isEmpty else { return nil }
+        if stages.count > 1, stages.contains(where: {
+            $0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }) {
+            return nil
+        }
+
+        let trimmedName = name?.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.id = id
+        self.name = trimmedName?.isEmpty == false ? trimmedName : nil
+        self.stages = stages
+        self.updatedAt = updatedAt
+        self.deletedAt = deletedAt
+    }
+
+    public static func singleStage(
+        bpm: BPM,
+        name: String? = nil,
+        id: UUID = UUID(),
+        updatedAt: Date = Date()
+    ) -> Rhythm? {
+        guard let stage = RhythmStage(
+            name: name ?? "",
+            durationSeconds: 60,
+            bpm: bpm
+        ) else {
+            return nil
+        }
+        return Rhythm(
+            id: id,
+            name: name,
+            stages: [stage],
+            updatedAt: updatedAt
+        )
+    }
+
+    public var isSingleStage: Bool {
+        stages.count == 1
+    }
+
+    public var singleStageBPM: BPM? {
+        guard let stage = stages.first, stages.count == 1 else { return nil }
+        return stage.bpm
+    }
+
+    public var displayName: String {
+        if let name, !name.isEmpty {
+            return name
+        }
+        if let bpm = singleStageBPM {
+            return "\(bpm.value) BPM"
+        }
+        return "节奏"
+    }
+
+    public func replacingSingleStageBPM(_ bpm: BPM) -> Rhythm? {
+        guard let stage = stages.first, stages.count == 1 else { return nil }
+        let replacementStages = [
+            RhythmStage(
+                id: stage.id,
+                name: stage.name,
+                durationSeconds: stage.durationSeconds,
+                bpm: bpm,
+                accentPattern: stage.accentPattern
+            )
+        ].compactMap { $0 }
+        return Rhythm(
+            id: id,
+            name: name,
+            stages: replacementStages,
+            updatedAt: Date(),
+            deletedAt: deletedAt
+        )
+    }
+}
+
+public struct RhythmSnapshot: Equatable, Codable, Sendable {
+    public let rhythm: Rhythm
+    public let capturedAt: Date
+
+    public init(rhythm: Rhythm, capturedAt: Date) {
+        self.rhythm = rhythm
+        self.capturedAt = capturedAt
+    }
+}
+
+public protocol RhythmStorage {
+    func loadCurrentRhythm() -> Rhythm?
+    func saveCurrentRhythm(_ rhythm: Rhythm)
+}
+
+public protocol MetronomeSessionClock {
+    func now() -> Date
+}
+
+public struct SystemMetronomeSessionClock: MetronomeSessionClock {
+    public init() {}
+
+    public func now() -> Date {
+        Date()
+    }
+}
