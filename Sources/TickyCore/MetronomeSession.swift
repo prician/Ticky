@@ -5,14 +5,32 @@ import Observation
 public protocol AudioPlaybackService: AnyObject {
     var onAudioRouteFailure: (() -> Void)? { get set }
     func start(bpm: BPM) throws
+    func start(bpm: BPM, accentPattern: AccentPattern) throws
     func changeBPM(to bpm: BPM) throws
+    func changeBPM(
+        to bpm: BPM,
+        accentPattern: AccentPattern,
+        restartsAccentCycle: Bool
+    ) throws
     func pause() throws
     func resume() throws
     func stop() throws
 }
 
 public extension AudioPlaybackService {
+    func start(bpm: BPM, accentPattern: AccentPattern) throws {
+        try start(bpm: bpm)
+    }
+
     func changeBPM(to bpm: BPM) throws {}
+
+    func changeBPM(
+        to bpm: BPM,
+        accentPattern: AccentPattern,
+        restartsAccentCycle: Bool
+    ) throws {
+        try changeBPM(to: bpm)
+    }
 }
 
 public enum MetronomeSessionState: Equatable {
@@ -73,6 +91,13 @@ public final class MetronomeSession {
         return currentRhythm.singleStageBPM
             ?? currentRhythm.stages.first?.bpm
             ?? .defaultValue
+    }
+
+    public var accentPattern: AccentPattern {
+        if state != .idle, let activeStage {
+            return activeStage.accentPattern
+        }
+        return currentRhythm.stages.first?.accentPattern ?? .none
     }
 
     public var activeStageIndex: Int {
@@ -187,7 +212,11 @@ public final class MetronomeSession {
     public func setBPM(_ value: Int) {
         guard let bpm = BPM(value) else { return }
         guard state == .idle else {
-            guard (try? audioPlaybackService.changeBPM(to: bpm)) != nil else { return }
+            guard (try? audioPlaybackService.changeBPM(
+                to: bpm,
+                accentPattern: accentPattern,
+                restartsAccentCycle: false
+            )) != nil else { return }
             liveSessionBPM = bpm
             return
         }
@@ -196,11 +225,38 @@ public final class MetronomeSession {
         onSharedConfigurationChange?(.saveCurrentRhythm(updatedRhythm))
     }
 
+    public func setAccentPattern(_ accentPattern: AccentPattern) {
+        guard state == .idle, currentRhythm.isSingleStage else { return }
+        guard let updatedRhythm = currentRhythm.replacingSingleStage(
+            name: currentRhythm.name,
+            bpm: bpm,
+            accentPattern: accentPattern,
+            updatedAt: clock.now()
+        ) else {
+            return
+        }
+
+        currentRhythm = updatedRhythm
+        if let index = savedRhythms.firstIndex(where: { $0.id == updatedRhythm.id }) {
+            savedRhythms[index] = updatedRhythm
+        } else {
+            savedRhythms.append(updatedRhythm)
+        }
+        rhythmStorage?.saveSavedRhythms(savedRhythms)
+        rhythmStorage?.saveCurrentRhythm(updatedRhythm)
+        onSharedConfigurationChange?(.saveCurrentRhythm(updatedRhythm))
+    }
+
     @discardableResult
-    public func createSingleStageRhythm(name: String?, bpm: BPM) -> Rhythm? {
+    public func createSingleStageRhythm(
+        name: String?,
+        bpm: BPM,
+        accentPattern: AccentPattern = .none
+    ) -> Rhythm? {
         guard let rhythm = Rhythm.singleStage(
             bpm: bpm,
             name: name,
+            accentPattern: accentPattern,
             updatedAt: clock.now()
         ) else {
             return nil
@@ -235,6 +291,37 @@ public final class MetronomeSession {
         name: String?,
         bpm: BPM
     ) -> Rhythm? {
+        updateSingleStageRhythm(
+            id: id,
+            name: name,
+            bpm: bpm,
+            accentPattern: nil
+        )
+    }
+
+    @discardableResult
+    public func updateSingleStageRhythm(
+        id: UUID,
+        name: String?,
+        bpm: BPM,
+        accentPattern: AccentPattern
+    ) -> Rhythm? {
+        let optionalAccentPattern: AccentPattern? = accentPattern
+        return updateSingleStageRhythm(
+            id: id,
+            name: name,
+            bpm: bpm,
+            accentPattern: optionalAccentPattern
+        )
+    }
+
+    @discardableResult
+    private func updateSingleStageRhythm(
+        id: UUID,
+        name: String?,
+        bpm: BPM,
+        accentPattern: AccentPattern?
+    ) -> Rhythm? {
         guard let index = savedRhythms.firstIndex(where: { $0.id == id }) else {
             return nil
         }
@@ -244,6 +331,7 @@ public final class MetronomeSession {
         guard let updatedRhythm = savedRhythms[index].replacingSingleStage(
             name: name,
             bpm: bpm,
+            accentPattern: accentPattern,
             updatedAt: clock.now()
         ) else {
             return nil
@@ -440,7 +528,11 @@ public final class MetronomeSession {
         guard stageIndex != lastAppliedStageIndex else { return }
 
         if let stage = snapshot.rhythm.stages[safe: stageIndex],
-           (try? audioPlaybackService.changeBPM(to: stage.bpm)) != nil {
+           (try? audioPlaybackService.changeBPM(
+               to: stage.bpm,
+               accentPattern: stage.accentPattern,
+               restartsAccentCycle: true
+           )) != nil {
             liveSessionBPM = stage.bpm
             lastAppliedStageIndex = stageIndex
             onStageTransition?(stage)
@@ -452,7 +544,10 @@ public final class MetronomeSession {
 
         let snapshot = RhythmSnapshot(rhythm: currentRhythm, capturedAt: clock.now())
         do {
-            try audioPlaybackService.start(bpm: bpm)
+            try audioPlaybackService.start(
+                bpm: bpm,
+                accentPattern: currentRhythm.stages.first?.accentPattern ?? .none
+            )
             activeSnapshot = snapshot
             liveSessionBPM = bpm
             accumulatedPlaybackSeconds = 0

@@ -198,6 +198,22 @@ private struct PhoneMetronomeTab: View {
             .opacity(session.state == .idle ? 1 : 0.45)
             .padding(.horizontal, adapt(12))
 
+            if session.state == .idle, session.currentRhythm.isSingleStage {
+                Picker(
+                    "重轻音",
+                    selection: Binding(
+                        get: { session.accentPattern },
+                        set: { session.setAccentPattern($0) }
+                    )
+                ) {
+                    Text("关").tag(AccentPattern.none)
+                    Text("重-轻").tag(AccentPattern.heavyLight)
+                }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("accentPatternPicker")
+                .padding(.horizontal, adapt(12))
+            }
+
             if session.state != .idle {
                 TimelineView(.periodic(from: .now, by: 1)) { _ in
                     VStack(spacing: adapt(4)) {
@@ -467,13 +483,18 @@ private struct PhoneRhythmsTab: View {
             .sheet(item: $editor) { mode in
                 PhoneRhythmEditor(mode: mode) { result in
                     switch (mode, result) {
-                    case (.create, .single(let name, let bpm)):
-                        session.createSingleStageRhythm(name: name, bpm: bpm)
-                    case (.edit(let rhythm), .single(let name, let bpm)):
+                    case (.create, .single(let name, let bpm, let accentPattern)):
+                        session.createSingleStageRhythm(
+                            name: name,
+                            bpm: bpm,
+                            accentPattern: accentPattern
+                        )
+                    case (.edit(let rhythm), .single(let name, let bpm, let accentPattern)):
                         session.updateSingleStageRhythm(
                             id: rhythm.id,
                             name: name,
-                            bpm: bpm
+                            bpm: bpm,
+                            accentPattern: accentPattern
                         )
                     case (.create, .multi(let name, let stages)):
                         session.createMultiStageRhythm(name: name, stages: stages)
@@ -569,7 +590,7 @@ private enum RhythmEditorMode: Identifiable {
 }
 
 private enum RhythmEditorResult {
-    case single(name: String?, bpm: BPM)
+    case single(name: String?, bpm: BPM, accentPattern: AccentPattern)
     case multi(name: String, stages: [RhythmStage])
 }
 
@@ -619,6 +640,7 @@ private struct PhoneRhythmEditor: View {
     @State private var kind: RhythmEditorKind
     @State private var name: String
     @State private var bpmValue: Int
+    @State private var singleAccentPattern: AccentPattern
     @State private var stages: [RhythmEditorStageDraft]
 
     init(mode: RhythmEditorMode, onSave: @escaping (RhythmEditorResult) -> Void) {
@@ -631,12 +653,14 @@ private struct PhoneRhythmEditor: View {
         let initialBPM = rhythm?.singleStageBPM?.value
             ?? rhythm?.stages.first?.bpm.value
             ?? BPM.defaultValue.value
+        let initialAccentPattern = rhythm?.stages.first?.accentPattern ?? .none
         let initialStages = rhythm?.stages.map(RhythmEditorStageDraft.init(stage:))
             ?? [RhythmEditorStageDraft(bpm: "\(initialBPM)")]
 
         _kind = State(initialValue: initialKind)
         _name = State(initialValue: rhythm?.name ?? "")
         _bpmValue = State(initialValue: initialBPM)
+        _singleAccentPattern = State(initialValue: initialAccentPattern)
         _stages = State(initialValue: initialStages)
     }
 
@@ -737,6 +761,13 @@ private struct PhoneRhythmEditor: View {
             .tint(Theme.accent)
             .accessibilityLabel("单段节奏 BPM")
             .accessibilityIdentifier("rhythmBPMSlider")
+
+            Picker("重轻音", selection: $singleAccentPattern) {
+                Text("关闭").tag(AccentPattern.none)
+                Text("重-轻").tag(AccentPattern.heavyLight)
+            }
+            .pickerStyle(.segmented)
+            .accessibilityIdentifier("singleStageAccentPatternPicker")
         }
     }
 
@@ -864,7 +895,8 @@ private struct PhoneRhythmEditor: View {
             let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
             return .single(
                 name: trimmedName.isEmpty ? nil : trimmedName,
-                bpm: bpm
+                bpm: bpm,
+                accentPattern: singleAccentPattern
             )
         case .multi:
             guard let rhythmName = validRhythmName,
@@ -916,6 +948,7 @@ private struct PhoneRhythmEditor: View {
                let bpm = Int(firstStage.bpm),
                BPM(bpm) != nil {
                 bpmValue = bpm
+                singleAccentPattern = firstStage.accentPattern
             }
             return
         }

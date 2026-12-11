@@ -116,6 +116,13 @@ struct MetronomeView: View {
                     .foregroundStyle(.secondary)
             }
 
+            if session.accentPattern == .heavyLight {
+                Text("重-轻")
+                    .font(.system(size: adapt(11), weight: .semibold, design: .rounded))
+                    .foregroundStyle(Theme.accent)
+                    .accessibilityIdentifier("accentPatternLabel")
+            }
+
             if session.state != .idle {
                 Text("执行 \(formattedDuration(session.executionDurationSeconds))")
                     .font(.system(size: adapt(12), weight: .medium, design: .rounded))
