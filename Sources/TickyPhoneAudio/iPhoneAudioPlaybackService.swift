@@ -6,6 +6,8 @@ public enum iPhoneAudioUnavailableError: Error, Equatable, Sendable {
 
 @MainActor
 public final class iPhoneAudioPlaybackService: AudioPlaybackService {
+    public var onAudioRouteFailure: (() -> Void)?
+
     public init() {}
 
     public func start(bpm: BPM) throws {

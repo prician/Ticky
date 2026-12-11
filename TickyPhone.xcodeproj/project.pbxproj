@@ -12,6 +12,7 @@
 		6680FBECA0525404E632E4F3 /* TickyPhoneUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 63EB04835FA872FDBC48BC9D /* TickyPhoneUITests.swift */; };
 		B9619C2867DEE991B3D8CE7B /* TickyCore in Frameworks */ = {isa = PBXBuildFile; productRef = E1DC1D6116315EF641D44FA5 /* TickyCore */; };
 		D9137AEEE9E5BD450837EB71 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B2E84698019F0D90CB8B8DF8 /* Foundation.framework */; };
+		F60000000000000000000005 /* Ticky.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = F60000000000000000000004 /* Ticky.app */; };
 		EBCBDF94A18EEF2C8F735610 /* TickyPhoneApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = B749C5FF5614DCEE898E7355 /* TickyPhoneApp.swift */; };
 		A1B2C3D4E5F60718293A4B5C /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5D /* Theme.swift */; };
 /* End PBXBuildFile section */
@@ -24,7 +25,35 @@
 			remoteGlobalIDString = F664E43BDCF8A4D3C6AE9DFA;
 			remoteInfo = TickyPhone;
 		};
+		F60000000000000000000002 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = F60000000000000000000001 /* TickyWatch.xcodeproj */;
+			proxyType = 2;
+			remoteGlobalIDString = A20000000000000000000005;
+			remoteInfo = TickyWatch;
+		};
+		F60000000000000000000003 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = F60000000000000000000001 /* TickyWatch.xcodeproj */;
+			proxyType = 1;
+			remoteGlobalIDString = A60000000000000000000001;
+			remoteInfo = TickyWatch;
+		};
 /* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		F60000000000000000000006 /* Embed Watch Content */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
+			dstSubfolderSpec = 16;
+			files = (
+				F60000000000000000000005 /* Ticky.app in Embed Watch Content */,
+			);
+			name = "Embed Watch Content";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		172FB805CEB3F07DC25A9D6F /* TickyPhone.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; name = TickyPhone.app; path = TickyPhone.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -33,6 +62,7 @@
 		B2E84698019F0D90CB8B8DF8 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS14.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
 		B749C5FF5614DCEE898E7355 /* TickyPhoneApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TickyPhoneApp.swift; sourceTree = "<group>"; };
 		FEBF15ACB42A8BCFF68077D5 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		F60000000000000000000001 /* TickyWatch.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; path = TickyWatch.xcodeproj; sourceTree = "<group>"; };
 		A1B2C3D4E5F60718293A4B5D /* Theme.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -107,6 +137,7 @@
 			children = (
 				FE13B5F3C22A03CE73D33A15 /* Products */,
 				A8DEDEF5D3B660A2A1E879A6 /* Frameworks */,
+				F60000000000000000000001 /* TickyWatch.xcodeproj */,
 				8E19B2BE85FC9BBC5A9CD108 /* Phone */,
 				A1B2C3D4E5F60718293A4B5E /* App */,
 				75A4F1842E32951094948A3C /* PhoneUITests */,
@@ -118,6 +149,7 @@
 			children = (
 				172FB805CEB3F07DC25A9D6F /* TickyPhone.app */,
 				6251DB65029859DB026EB051 /* TickyPhoneUITests.xctest */,
+				F60000000000000000000004 /* Ticky.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -150,10 +182,12 @@
 				C497C9B0261CBB6D3AFC01DC /* Sources */,
 				20150F4B04FCFFF4ADB941D4 /* Frameworks */,
 				23202ABA8A7EDE12573B4F32 /* Resources */,
+				F60000000000000000000006 /* Embed Watch Content */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				F60000000000000000000007 /* PBXTargetDependency */,
 			);
 			name = TickyPhone;
 			packageProductDependencies = (
@@ -186,6 +220,12 @@
 				A190800DF0147D287202129C /* XCLocalSwiftPackageReference "LocalSwiftPackageReference" */,
 			);
 			productRefGroup = FE13B5F3C22A03CE73D33A15 /* Products */;
+			projectReferences = (
+				{
+					ProductGroup = FE13B5F3C22A03CE73D33A15 /* Products */;
+					ProjectRef = F60000000000000000000001 /* TickyWatch.xcodeproj */;
+				},
+			);
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
@@ -194,6 +234,16 @@
 			);
 		};
 /* End PBXProject section */
+
+/* Begin PBXReferenceProxy section */
+		F60000000000000000000004 /* Ticky.app */ = {
+			isa = PBXReferenceProxy;
+			fileType = wrapper.application;
+			path = Ticky.app;
+			remoteRef = F60000000000000000000002 /* PBXContainerItemProxy */;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+/* End PBXReferenceProxy section */
 
 /* Begin PBXResourcesBuildPhase section */
 		23202ABA8A7EDE12573B4F32 /* Resources */ = {
@@ -233,6 +283,11 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		F60000000000000000000007 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = TickyWatch;
+			targetProxy = F60000000000000000000003 /* PBXContainerItemProxy */;
+		};
 		B9DCEA94E8E714E100A153F7 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			name = TickyPhone;

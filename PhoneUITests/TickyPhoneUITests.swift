@@ -24,19 +24,16 @@ final class TickyPhoneUITests: XCTestCase {
     }
 
     func testBPM边界80和240不能越界() {
-        let app = launchFreshApp()
-        let slider = app.sliders["bpmSlider"]
-        XCTAssertTrue(slider.waitForExistence(timeout: 3))
-
-        slider.adjust(toNormalizedSliderPosition: 0)
-        let decrease = app.buttons["bpmDecreaseButton"]
+        let minimumApp = launchApp(testBPM: "80")
+        let decrease = minimumApp.buttons["bpmDecreaseButton"]
         for _ in 0..<10 { decrease.tap() }
-        XCTAssertEqual(app.staticTexts["bpmValue"].label, "80")
+        XCTAssertEqual(minimumApp.staticTexts["bpmValue"].label, "80")
+        minimumApp.terminate()
 
-        slider.adjust(toNormalizedSliderPosition: 1)
-        let increase = app.buttons["bpmIncreaseButton"]
+        let maximumApp = launchApp(testBPM: "240")
+        let increase = maximumApp.buttons["bpmIncreaseButton"]
         for _ in 0..<10 { increase.tap() }
-        XCTAssertEqual(app.staticTexts["bpmValue"].label, "240")
+        XCTAssertEqual(maximumApp.staticTexts["bpmValue"].label, "240")
     }
 
     func test滑杆与BPM数字保持同一合法值() {
@@ -76,9 +73,14 @@ final class TickyPhoneUITests: XCTestCase {
 
         XCTAssertTrue(app.staticTexts["watchPrompt"].waitForExistence(timeout: 3))
         XCTAssertEqual(app.staticTexts["watchPrompt"].label, "在手表上开始")
-        XCTAssertTrue(app.staticTexts["syncStatus"].waitForExistence(timeout: 3))
-        XCTAssertEqual(app.staticTexts["syncStatus"].label, "尚未同步")
+        let syncStatus = app.staticTexts["syncStatus"]
+        XCTAssertTrue(syncStatus.waitForExistence(timeout: 3))
+        XCTAssertTrue(
+            ["等待同步", "暂无法同步", "已更新"].contains(syncStatus.label),
+            "同步状态必须反映真实状态，实际为 \(syncStatus.label)"
+        )
         XCTAssertFalse(app.staticTexts["已同步"].exists)
+        XCTAssertFalse(syncStatus.label.contains("对方已接收"))
         XCTAssertEqual(app.tabBars.count, 0)
 
         for label in ["保存", "播放", "暂停", "继续", "结束"] {
@@ -88,8 +90,15 @@ final class TickyPhoneUITests: XCTestCase {
     }
 
     private func launchFreshApp() -> XCUIApplication {
+        launchApp()
+    }
+
+    private func launchApp(testBPM: String? = nil) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-reset-bpm"]
+        if let testBPM {
+            app.launchArguments += ["-test-bpm", testBPM]
+        }
         app.launch()
 
         let bpmValue = app.staticTexts["bpmValue"]

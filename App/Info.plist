@@ -26,7 +26,7 @@
     </array>
     <key>WKApplication</key>
     <true/>
-    <key>WKWatchOnly</key>
-    <true/>
+    <key>WKCompanionAppBundleIdentifier</key>
+    <string>com.ticky.Ticky.iphone</string>
 </dict>
 </plist>
