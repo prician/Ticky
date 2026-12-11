@@ -5,9 +5,14 @@ import Observation
 public protocol AudioPlaybackService: AnyObject {
     var onAudioRouteFailure: (() -> Void)? { get set }
     func start(bpm: BPM) throws
+    func changeBPM(to bpm: BPM) throws
     func pause() throws
     func resume() throws
     func stop() throws
+}
+
+public extension AudioPlaybackService {
+    func changeBPM(to bpm: BPM) throws {}
 }
 
 public enum MetronomeSessionState: Equatable {
@@ -52,11 +57,35 @@ public final class MetronomeSession {
     private var accumulatedPlaybackSeconds: TimeInterval = 0
     private var playbackStartedAt: Date?
     private var lastExecutionDurationSeconds: TimeInterval = 0
+    private var lastAppliedStageIndex = 0
 
     public var bpm: BPM {
-        currentRhythm.singleStageBPM
+        if state != .idle, let stage = activeStage {
+            return stage.bpm
+        }
+        return currentRhythm.singleStageBPM
             ?? currentRhythm.stages.first?.bpm
             ?? .defaultValue
+    }
+
+    public var activeStageIndex: Int {
+        guard let snapshot = activeSnapshot else { return 0 }
+        return Self.stageIndex(
+            at: executionDurationSeconds,
+            stages: snapshot.rhythm.stages
+        )
+    }
+
+    public var currentStageName: String? {
+        activeStage?.name
+    }
+
+    public var stageRemainingSeconds: TimeInterval {
+        guard let stage = activeStage else { return 0 }
+        let startsAt = activeSnapshot?.rhythm.stages
+            .prefix(activeStageIndex)
+            .reduce(0) { $0 + TimeInterval($1.durationSeconds) } ?? 0
+        return max(0, TimeInterval(stage.durationSeconds) - (executionDurationSeconds - startsAt))
     }
 
     public var executionDurationSeconds: TimeInterval {
@@ -171,6 +200,24 @@ public final class MetronomeSession {
     }
 
     @discardableResult
+    public func createMultiStageRhythm(
+        name: String?,
+        stages: [RhythmStage]
+    ) -> Rhythm? {
+        guard let rhythm = Rhythm.multiStage(
+            name: name,
+            stages: stages,
+            updatedAt: clock.now()
+        ) else {
+            return nil
+        }
+        savedRhythms.append(rhythm)
+        rhythmStorage?.saveSavedRhythms(savedRhythms)
+        onSharedConfigurationChange?(.saveRhythm(rhythm))
+        return rhythm
+    }
+
+    @discardableResult
     public func updateSingleStageRhythm(
         id: UUID,
         name: String?,
@@ -187,6 +234,45 @@ public final class MetronomeSession {
             bpm: bpm,
             updatedAt: clock.now()
         ) else {
+            return nil
+        }
+
+        savedRhythms[index] = updatedRhythm
+        rhythmStorage?.saveSavedRhythms(savedRhythms)
+        if currentRhythm.id == id {
+            currentRhythm = updatedRhythm
+            rhythmStorage?.saveCurrentRhythm(updatedRhythm)
+            onSharedConfigurationChange?(.saveCurrentRhythm(updatedRhythm))
+        } else {
+            onSharedConfigurationChange?(.saveRhythm(updatedRhythm))
+        }
+        return updatedRhythm
+    }
+
+    @discardableResult
+    public func updateMultiStageRhythm(
+        id: UUID,
+        name: String?,
+        stages: [RhythmStage]
+    ) -> Rhythm? {
+        guard let index = savedRhythms.firstIndex(where: { $0.id == id }) else {
+            return nil
+        }
+        guard state == .idle || currentRhythm.id != id else {
+            return nil
+        }
+        let previous = savedRhythms[index]
+        let trimmedName = name?.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !stages.isEmpty,
+              trimmedName?.isEmpty == false,
+              stages.allSatisfy({ !$0.name.isEmpty }),
+              let updatedRhythm = Rhythm(
+                id: id,
+                name: name,
+                stages: stages,
+                updatedAt: clock.now(),
+                deletedAt: previous.deletedAt
+              ) else {
             return nil
         }
 
@@ -296,6 +382,8 @@ public final class MetronomeSession {
     public func pause() throws {
         guard state == .playing else { return }
 
+        refreshExecutionProgress()
+        guard state == .playing else { return }
         try audioPlaybackService.pause()
         accumulatePlaybackSeconds()
         playbackStartedAt = nil
@@ -317,6 +405,34 @@ public final class MetronomeSession {
         finishSession(error: nil, completesRecord: true)
     }
 
+    public func refreshExecutionProgress() {
+        guard state == .playing,
+              let snapshot = activeSnapshot,
+              snapshot.rhythm.stages.count > 1 else {
+            return
+        }
+
+        let totalDuration = snapshot.rhythm.stages.reduce(0) {
+            $0 + TimeInterval($1.durationSeconds)
+        }
+        if executionDurationSeconds >= totalDuration {
+            try? audioPlaybackService.stop()
+            finishSession(error: nil, completesRecord: true)
+            return
+        }
+
+        let stageIndex = Self.stageIndex(
+            at: executionDurationSeconds,
+            stages: snapshot.rhythm.stages
+        )
+        guard stageIndex != lastAppliedStageIndex else { return }
+
+        if let stage = snapshot.rhythm.stages[safe: stageIndex],
+           (try? audioPlaybackService.changeBPM(to: stage.bpm)) != nil {
+            lastAppliedStageIndex = stageIndex
+        }
+    }
+
     private func startPlayback() {
         guard state == .idle else { return }
 
@@ -326,6 +442,7 @@ public final class MetronomeSession {
             activeSnapshot = snapshot
             accumulatedPlaybackSeconds = 0
             lastExecutionDurationSeconds = 0
+            lastAppliedStageIndex = 0
             playbackStartedAt = clock.now()
             state = .playing
             error = nil
@@ -357,6 +474,7 @@ public final class MetronomeSession {
         }
 
         activeSnapshot = nil
+        lastAppliedStageIndex = 0
         state = .idle
         if let pendingSharedConfiguration {
             applyIdleSharedConfiguration(pendingSharedConfiguration)
@@ -375,6 +493,23 @@ public final class MetronomeSession {
 
     private static func sortedSessionRecords(_ records: [SessionRecord]) -> [SessionRecord] {
         records.sorted { $0.date > $1.date }
+    }
+
+    private var activeStage: RhythmStage? {
+        guard let snapshot = activeSnapshot else { return nil }
+        return snapshot.rhythm.stages[safe: activeStageIndex]
+    }
+
+    private static func stageIndex(at elapsed: TimeInterval, stages: [RhythmStage]) -> Int {
+        guard !stages.isEmpty else { return 0 }
+        var stageEnd = 0.0
+        for (index, stage) in stages.enumerated() {
+            stageEnd += TimeInterval(stage.durationSeconds)
+            if elapsed < stageEnd {
+                return index
+            }
+        }
+        return stages.indices.last ?? 0
     }
 
     @discardableResult
@@ -433,5 +568,11 @@ public final class MetronomeSession {
 
         try? audioPlaybackService.stop()
         finishSession(error: .audioRouteUnavailable, completesRecord: false)
+    }
+}
+
+private extension Array {
+    subscript(safe index: Index) -> Element? {
+        indices.contains(index) ? self[index] : nil
     }
 }

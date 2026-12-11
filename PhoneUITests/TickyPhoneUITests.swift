@@ -328,10 +328,7 @@ final class TickyPhoneUITests: XCTestCase {
         let originalRhythm = app.staticTexts["currentRhythmTitle"].label
 
         app.tabBars.buttons["记录"].tap()
-        recordRow.tap()
-        let toast = app.staticTexts["recordToast"]
-        XCTAssertTrue(toast.waitForExistence(timeout: 3))
-        XCTAssertEqual(toast.label, "请先结束当前节拍后再切换节奏")
+        tapBlockedRecord(recordRow, in: app)
 
         app.tabBars.buttons["节拍"].tap()
         XCTAssertTrue(app.buttons["pauseButton"].waitForExistence(timeout: 3))
@@ -340,14 +337,130 @@ final class TickyPhoneUITests: XCTestCase {
         XCTAssertTrue(app.buttons["resumeButton"].waitForExistence(timeout: 3))
 
         app.tabBars.buttons["记录"].tap()
-        recordRow.tap()
-        XCTAssertTrue(toast.waitForExistence(timeout: 3))
-        XCTAssertEqual(toast.label, "请先结束当前节拍后再切换节奏")
+        tapBlockedRecord(recordRow, in: app)
 
         app.tabBars.buttons["节拍"].tap()
         XCTAssertTrue(app.buttons["resumeButton"].waitForExistence(timeout: 3))
         XCTAssertEqual(app.staticTexts["currentRhythmTitle"].label, originalRhythm)
         app.buttons["endButton"].tap()
+    }
+
+    func test多段节奏编辑器允许至少一个阶段并校验必填字段() {
+        let app = launchApp()
+        app.tabBars.buttons["节奏"].tap()
+        app.buttons["addRhythmButton"].tap()
+
+        let multiStage = app.buttons["多段节奏"]
+        XCTAssertTrue(multiStage.waitForExistence(timeout: 3))
+        multiStage.tap()
+
+        let saveButton = app.buttons["saveRhythmButton"]
+        XCTAssertTrue(saveButton.waitForExistence(timeout: 3))
+        XCTAssertFalse(saveButton.isEnabled)
+        XCTAssertTrue(app.staticTexts["rhythmValidationMessage"].exists)
+        XCTAssertFalse(app.buttons["removeStageButton_0"].isEnabled)
+
+        let rhythmName = app.textFields["rhythmNameField"]
+        XCTAssertTrue(rhythmName.waitForExistence(timeout: 3))
+        rhythmName.tap()
+        rhythmName.typeText("两段跑")
+        XCTAssertTrue(saveButton.isEnabled)
+
+        let firstDuration = app.textFields["stageDurationField_0"]
+        XCTAssertTrue(firstDuration.waitForExistence(timeout: 3))
+        replaceText(firstDuration, with: "0")
+        XCTAssertFalse(saveButton.isEnabled)
+        replaceText(firstDuration, with: "1")
+        XCTAssertTrue(saveButton.isEnabled)
+
+        app.buttons["addStageButton"].tap()
+        XCTAssertTrue(app.textFields["stageNameField_1"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["moveStageDownButton_0"].isEnabled)
+        XCTAssertTrue(app.buttons["removeStageButton_1"].isEnabled)
+
+        replaceText(app.textFields["stageNameField_0"], with: "热身")
+        replaceText(app.textFields["stageDurationField_0"], with: "1")
+        replaceText(app.textFields["stageBPMField_0"], with: "160")
+        replaceText(app.textFields["stageNameField_1"], with: "跑步")
+        replaceText(app.textFields["stageDurationField_1"], with: "1")
+        replaceText(app.textFields["stageBPMField_1"], with: "180")
+
+        app.buttons["removeStageButton_1"].tap()
+        XCTAssertFalse(app.textFields["stageNameField_1"].exists)
+        app.buttons["addStageButton"].tap()
+        XCTAssertTrue(app.textFields["stageNameField_1"].waitForExistence(timeout: 3))
+        replaceText(app.textFields["stageNameField_1"], with: "跑步")
+        replaceText(app.textFields["stageDurationField_1"], with: "1")
+        replaceText(app.textFields["stageBPMField_1"], with: "180")
+
+        app.buttons["moveStageDownButton_0"].tap()
+        XCTAssertEqual(app.textFields["stageNameField_0"].value as? String, "跑步")
+        XCTAssertEqual(app.textFields["stageNameField_1"].value as? String, "热身")
+
+        saveButton.tap()
+        let row = app.buttons["rhythmRow_两段跑"]
+        XCTAssertTrue(row.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["多段节奏 · 0 分钟"].exists)
+    }
+
+    func test多段节奏执行暂停冻结阶段并自动结束生成一条记录() {
+        let app = launchApp()
+        app.tabBars.buttons["节奏"].tap()
+        app.buttons["addRhythmButton"].tap()
+
+        let multiStage = app.buttons["多段节奏"]
+        XCTAssertTrue(multiStage.waitForExistence(timeout: 3))
+        multiStage.tap()
+
+        let rhythmName = app.textFields["rhythmNameField"]
+        XCTAssertTrue(rhythmName.waitForExistence(timeout: 3))
+        rhythmName.tap()
+        rhythmName.typeText("短跑两段")
+
+        app.buttons["addStageButton"].tap()
+        XCTAssertTrue(app.textFields["stageNameField_1"].waitForExistence(timeout: 3))
+        replaceText(app.textFields["stageNameField_0"], with: "热身")
+        replaceText(app.textFields["stageDurationField_0"], with: "8")
+        replaceText(app.textFields["stageBPMField_0"], with: "160")
+        replaceText(app.textFields["stageNameField_1"], with: "跑步")
+        replaceText(app.textFields["stageDurationField_1"], with: "8")
+        replaceText(app.textFields["stageBPMField_1"], with: "180")
+        app.buttons["saveRhythmButton"].tap()
+
+        let row = app.buttons["rhythmRow_短跑两段"]
+        XCTAssertTrue(row.waitForExistence(timeout: 3))
+        row.tap()
+
+        app.tabBars.buttons["节拍"].tap()
+        XCTAssertEqual(app.staticTexts["currentRhythmTitle"].label, "短跑两段")
+        XCTAssertEqual(app.staticTexts["bpmValue"].label, "160")
+        app.buttons["startButton"].tap()
+
+        let stageName = app.staticTexts["currentStageName"]
+        XCTAssertTrue(stageName.waitForExistence(timeout: 3))
+        XCTAssertEqual(stageName.label, "热身")
+        XCTAssertTrue(app.staticTexts["stageRemaining"].exists)
+        XCTAssertTrue(app.staticTexts["executionDuration"].exists)
+
+        app.buttons["pauseButton"].tap()
+        XCTAssertTrue(app.buttons["resumeButton"].waitForExistence(timeout: 3))
+        Thread.sleep(forTimeInterval: 2.2)
+        XCTAssertTrue(app.buttons["resumeButton"].exists)
+        XCTAssertEqual(app.staticTexts["currentStageName"].label, "热身")
+        app.buttons["resumeButton"].tap()
+
+        let currentStageChanged = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "label == %@", "跑步"),
+            object: app.staticTexts["currentStageName"]
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [currentStageChanged], timeout: 8), .completed)
+
+        XCTAssertTrue(app.buttons["startButton"].waitForExistence(timeout: 12))
+        app.tabBars.buttons["记录"].tap()
+        let recordRow = firstRecordRow(app)
+        XCTAssertTrue(recordRow.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["短跑两段"].exists)
+        XCTAssertTrue(app.staticTexts["已完成"].exists)
     }
 
     private func launchApp(reset: Bool = true) -> XCUIApplication {
@@ -383,6 +496,24 @@ final class TickyPhoneUITests: XCTestCase {
         XCTAssertTrue(toast.waitForExistence(timeout: 3))
         XCTAssertEqual(toast.label, "请先结束当前节拍后再切换节奏")
         XCTAssertTrue(row.exists)
+    }
+
+    private func replaceText(_ field: XCUIElement, with text: String) {
+        field.tap()
+        let deleteKey = String(repeating: XCUIKeyboardKey.delete.rawValue, count: 20)
+        field.typeText(deleteKey + text)
+    }
+
+    private func tapBlockedRecord(_ recordRow: XCUIElement, in app: XCUIApplication) {
+        let toast = app.staticTexts["recordToast"]
+        for _ in 0..<2 {
+            recordRow.tap()
+            if toast.exists {
+                XCTAssertEqual(toast.label, "请先结束当前节拍后再切换节奏")
+                return
+            }
+        }
+        XCTFail("运动记录 Toast 未出现")
     }
 
     private func firstRecordRow(_ app: XCUIApplication) -> XCUIElement {

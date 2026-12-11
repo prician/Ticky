@@ -105,6 +105,14 @@ private struct PhoneMetronomeTab: View {
                 }
             }
         }
+        .task(id: session.state) {
+            guard session.state == .playing else { return }
+
+            while !Task.isCancelled, session.state == .playing {
+                session.refreshExecutionProgress()
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
     }
 
     private func metronomeView(adapt: AdaptiveLayout) -> some View {
@@ -187,11 +195,27 @@ private struct PhoneMetronomeTab: View {
 
             if session.state != .idle {
                 TimelineView(.periodic(from: .now, by: 1)) { _ in
-                    Text(formattedDuration(session.executionDurationSeconds))
-                        .font(.system(size: adapt(15), weight: .semibold, design: .rounded))
-                        .foregroundStyle(Theme.phoneText.opacity(0.65))
-                        .monospacedDigit()
-                        .accessibilityIdentifier("executionDuration")
+                    VStack(spacing: adapt(4)) {
+                        if !session.currentRhythm.isSingleStage,
+                           let currentStageName = session.currentStageName {
+                            Text(currentStageName)
+                                .font(.system(size: adapt(17), weight: .semibold, design: .rounded))
+                                .foregroundStyle(Theme.phoneText)
+                                .accessibilityIdentifier("currentStageName")
+
+                            Text("阶段剩余 \(formattedCountdown(session.stageRemainingSeconds))")
+                                .font(.system(size: adapt(13), weight: .medium, design: .rounded))
+                                .foregroundStyle(Theme.phoneText.opacity(0.58))
+                                .monospacedDigit()
+                                .accessibilityIdentifier("stageRemaining")
+                        }
+
+                        Text("本次执行 \(formattedDuration(session.executionDurationSeconds))")
+                            .font(.system(size: adapt(15), weight: .semibold, design: .rounded))
+                            .foregroundStyle(Theme.phoneText.opacity(0.65))
+                            .monospacedDigit()
+                            .accessibilityIdentifier("executionDuration")
+                    }
                 }
             }
 
@@ -337,6 +361,15 @@ private struct PhoneMetronomeTab: View {
         )
     }
 
+    private func formattedCountdown(_ duration: TimeInterval) -> String {
+        let totalSeconds = max(0, Int(duration.rounded(.up)))
+        return String(
+            format: "%02d:%02d",
+            totalSeconds / 60,
+            totalSeconds % 60
+        )
+    }
+
     private var syncStatusTitle: String {
         switch syncStatus {
         case .waitingForSync:
@@ -427,15 +460,23 @@ private struct PhoneRhythmsTab: View {
             }
             .animation(.easeInOut(duration: 0.2), value: toastMessage)
             .sheet(item: $editor) { mode in
-                PhoneRhythmEditor(mode: mode) { name, bpm in
-                    switch mode {
-                    case .create:
+                PhoneRhythmEditor(mode: mode) { result in
+                    switch (mode, result) {
+                    case (.create, .single(let name, let bpm)):
                         session.createSingleStageRhythm(name: name, bpm: bpm)
-                    case .edit(let rhythm):
+                    case (.edit(let rhythm), .single(let name, let bpm)):
                         session.updateSingleStageRhythm(
                             id: rhythm.id,
                             name: name,
                             bpm: bpm
+                        )
+                    case (.create, .multi(let name, let stages)):
+                        session.createMultiStageRhythm(name: name, stages: stages)
+                    case (.edit(let rhythm), .multi(let name, let stages)):
+                        session.updateMultiStageRhythm(
+                            id: rhythm.id,
+                            name: name,
+                            stages: stages
                         )
                     }
                 }
@@ -522,81 +563,95 @@ private enum RhythmEditorMode: Identifiable {
     }
 }
 
+private enum RhythmEditorResult {
+    case single(name: String?, bpm: BPM)
+    case multi(name: String, stages: [RhythmStage])
+}
+
+private enum RhythmEditorKind: String, CaseIterable, Identifiable {
+    case single = "单段节奏"
+    case multi = "多段节奏"
+
+    var id: String { rawValue }
+}
+
+private struct RhythmEditorStageDraft: Identifiable, Equatable {
+    let id: UUID
+    var name: String
+    var duration: String
+    var bpm: String
+
+    init(
+        id: UUID = UUID(),
+        name: String = "阶段 1",
+        duration: String = "60",
+        bpm: String = "\(BPM.defaultValue.value)"
+    ) {
+        self.id = id
+        self.name = name
+        self.duration = duration
+        self.bpm = bpm
+    }
+
+    init(stage: RhythmStage) {
+        self.id = stage.id
+        self.name = stage.name
+        self.duration = "\(stage.durationSeconds)"
+        self.bpm = "\(stage.bpm.value)"
+    }
+}
+
 private struct PhoneRhythmEditor: View {
     @Environment(\.dismiss) private var dismiss
 
     let mode: RhythmEditorMode
-    let onSave: (String?, BPM) -> Void
+    let onSave: (RhythmEditorResult) -> Void
 
+    @State private var kind: RhythmEditorKind
     @State private var name: String
     @State private var bpmValue: Int
+    @State private var stages: [RhythmEditorStageDraft]
 
-    init(mode: RhythmEditorMode, onSave: @escaping (String?, BPM) -> Void) {
+    init(mode: RhythmEditorMode, onSave: @escaping (RhythmEditorResult) -> Void) {
         self.mode = mode
         self.onSave = onSave
-        _name = State(initialValue: mode.rhythm?.name ?? "")
-        _bpmValue = State(
-            initialValue: mode.rhythm?.singleStageBPM?.value
-                ?? BPM.defaultValue.value
-        )
+
+        let rhythm = mode.rhythm
+        let initialKind: RhythmEditorKind =
+            rhythm?.isSingleStage == false ? .multi : .single
+        let initialBPM = rhythm?.singleStageBPM?.value
+            ?? rhythm?.stages.first?.bpm.value
+            ?? BPM.defaultValue.value
+        let initialStages = rhythm?.stages.map(RhythmEditorStageDraft.init(stage:))
+            ?? [RhythmEditorStageDraft(bpm: "\(initialBPM)")]
+
+        _kind = State(initialValue: initialKind)
+        _name = State(initialValue: rhythm?.name ?? "")
+        _bpmValue = State(initialValue: initialBPM)
+        _stages = State(initialValue: initialStages)
     }
 
     var body: some View {
         NavigationStack {
             Form {
-                Section("单段节奏") {
-                    TextField("名称（可选）", text: $name)
-                        .accessibilityIdentifier("rhythmNameField")
-
-                    HStack(spacing: 16) {
-                        Button {
-                            bpmValue = max(BPM.minimum, bpmValue - 1)
-                        } label: {
-                            Image(systemName: "minus")
-                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                Section("节奏类型") {
+                    Picker("节奏类型", selection: $kind) {
+                        ForEach(RhythmEditorKind.allCases) { kind in
+                            Text(kind.rawValue).tag(kind)
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("减少 BPM")
-                        .accessibilityIdentifier("rhythmBPMDecreaseButton")
-
-                        VStack(spacing: 2) {
-                            Text("\(bpmValue)")
-                                .font(.system(size: 32, weight: .bold, design: .rounded))
-                                .foregroundStyle(Theme.phoneText)
-                                .accessibilityIdentifier("rhythmBPMValue")
-
-                            Text("BPM")
-                                .font(.system(size: 11, weight: .semibold, design: .rounded))
-                                .foregroundStyle(Theme.phoneText.opacity(0.55))
-                        }
-                        .frame(maxWidth: .infinity)
-
-                        Button {
-                            bpmValue = min(BPM.maximum, bpmValue + 1)
-                        } label: {
-                            Image(systemName: "plus")
-                                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("增加 BPM")
-                        .accessibilityIdentifier("rhythmBPMIncreaseButton")
                     }
-                    .frame(height: 54)
+                    .pickerStyle(.segmented)
+                    .accessibilityIdentifier("rhythmTypePicker")
+                    .disabled(mode.rhythm != nil)
+                }
 
-                    Slider(
-                        value: Binding(
-                            get: { Double(bpmValue) },
-                            set: { bpmValue = Int($0.rounded()) }
-                        ),
-                        in: Double(BPM.minimum)...Double(BPM.maximum),
-                        step: 1
-                    )
-                    .tint(Theme.accent)
-                    .accessibilityLabel("单段节奏 BPM")
-                    .accessibilityIdentifier("rhythmBPMSlider")
+                if kind == .single {
+                    singleStageEditor
+                } else {
+                    multiStageEditor
                 }
             }
-            .navigationTitle(mode.rhythm == nil ? "创建单段节奏" : "编辑单段节奏")
+            .navigationTitle(navigationTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -608,14 +663,269 @@ private struct PhoneRhythmEditor: View {
 
                 ToolbarItem(placement: .confirmationAction) {
                     Button("保存") {
-                        guard let bpm = BPM(bpmValue) else { return }
-                        onSave(name, bpm)
+                        guard let result = saveResult else { return }
+                        onSave(result)
                         dismiss()
                     }
+                    .disabled(saveResult == nil)
                     .accessibilityIdentifier("saveRhythmButton")
                 }
             }
+            .onChange(of: kind) { _, newKind in
+                synchronizeStageDraft(for: newKind)
+            }
         }
+    }
+
+    private var singleStageEditor: some View {
+        Section("单段节奏") {
+            TextField("名称（可选）", text: $name)
+                .accessibilityIdentifier("rhythmNameField")
+
+            HStack(spacing: 16) {
+                Button {
+                    bpmValue = max(BPM.minimum, bpmValue - 1)
+                } label: {
+                    Image(systemName: "minus")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("减少 BPM")
+                .accessibilityIdentifier("rhythmBPMDecreaseButton")
+
+                VStack(spacing: 2) {
+                    Text("\(bpmValue)")
+                        .font(.system(size: 32, weight: .bold, design: .rounded))
+                        .foregroundStyle(Theme.phoneText)
+                        .accessibilityIdentifier("rhythmBPMValue")
+
+                    Text("BPM")
+                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        .foregroundStyle(Theme.phoneText.opacity(0.55))
+                }
+                .frame(maxWidth: .infinity)
+
+                Button {
+                    bpmValue = min(BPM.maximum, bpmValue + 1)
+                } label: {
+                    Image(systemName: "plus")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("增加 BPM")
+                .accessibilityIdentifier("rhythmBPMIncreaseButton")
+            }
+            .frame(height: 54)
+
+            Slider(
+                value: Binding(
+                    get: { Double(bpmValue) },
+                    set: { bpmValue = Int($0.rounded()) }
+                ),
+                in: Double(BPM.minimum)...Double(BPM.maximum),
+                step: 1
+            )
+            .tint(Theme.accent)
+            .accessibilityLabel("单段节奏 BPM")
+            .accessibilityIdentifier("rhythmBPMSlider")
+        }
+    }
+
+    private var multiStageEditor: some View {
+        Group {
+            Section("节奏") {
+                TextField("节奏名称", text: $name)
+                    .accessibilityIdentifier("rhythmNameField")
+            }
+
+            Section("阶段") {
+                ForEach($stages) { $stage in
+                    let index = stages.firstIndex(where: { $0.id == stage.id }) ?? 0
+
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("阶段 \(index + 1)")
+                            .font(.system(size: 13, weight: .semibold, design: .rounded))
+                            .foregroundStyle(Theme.phoneText.opacity(0.55))
+
+                        TextField("阶段名称", text: $stage.name)
+                            .accessibilityIdentifier("stageNameField_\(index)")
+
+                        HStack(spacing: 12) {
+                            TextField("时长（秒）", text: $stage.duration)
+                                .keyboardType(.numberPad)
+                                .accessibilityIdentifier("stageDurationField_\(index)")
+
+                            TextField("BPM", text: $stage.bpm)
+                                .keyboardType(.numberPad)
+                                .accessibilityIdentifier("stageBPMField_\(index)")
+                        }
+
+                        HStack(spacing: 18) {
+                            Button {
+                                moveStage(at: index, by: -1)
+                            } label: {
+                                Label("上移", systemImage: "arrow.up")
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(index == 0)
+                            .accessibilityIdentifier("moveStageUpButton_\(index)")
+
+                            Button {
+                                moveStage(at: index, by: 1)
+                            } label: {
+                                Label("下移", systemImage: "arrow.down")
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(index == stages.count - 1)
+                            .accessibilityIdentifier("moveStageDownButton_\(index)")
+
+                            Spacer()
+
+                            Button(role: .destructive) {
+                                removeStage(at: index)
+                            } label: {
+                                Label("删除阶段", systemImage: "trash")
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(stages.count == 1)
+                            .accessibilityIdentifier("removeStageButton_\(index)")
+                        }
+                        .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    }
+                    .padding(.vertical, 4)
+                }
+            }
+
+            Section {
+                Button {
+                    addStage()
+                } label: {
+                    Label("添加阶段", systemImage: "plus.circle")
+                }
+                .accessibilityIdentifier("addStageButton")
+
+                if !isMultiStageValid {
+                    Text("节奏名称、阶段名称、正时长和合法 BPM 均为必填")
+                        .font(.system(size: 13, weight: .medium, design: .rounded))
+                        .foregroundStyle(.red)
+                        .accessibilityIdentifier("rhythmValidationMessage")
+                }
+            }
+        }
+    }
+
+    private var navigationTitle: String {
+        switch (mode.rhythm == nil, kind) {
+        case (true, .single):
+            "创建单段节奏"
+        case (false, .single):
+            "编辑单段节奏"
+        case (true, .multi):
+            "创建多段节奏"
+        case (false, .multi):
+            "编辑多段节奏"
+        }
+    }
+
+    private var saveResult: RhythmEditorResult? {
+        switch kind {
+        case .single:
+            guard let bpm = BPM(bpmValue) else { return nil }
+            let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            return .single(
+                name: trimmedName.isEmpty ? nil : trimmedName,
+                bpm: bpm
+            )
+        case .multi:
+            guard let rhythmName = validRhythmName,
+                  let builtStages = builtStages else {
+                return nil
+            }
+            return .multi(name: rhythmName, stages: builtStages)
+        }
+    }
+
+    private var isMultiStageValid: Bool {
+        validRhythmName != nil && builtStages != nil
+    }
+
+    private var validRhythmName: String? {
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmedName.isEmpty ? nil : trimmedName
+    }
+
+    private var builtStages: [RhythmStage]? {
+        guard !stages.isEmpty else { return nil }
+
+        var result: [RhythmStage] = []
+        result.reserveCapacity(stages.count)
+        for stage in stages {
+            let stageName = stage.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !stageName.isEmpty,
+                  let duration = Int(stage.duration),
+                  duration > 0,
+                  let bpmValue = Int(stage.bpm),
+                  let bpm = BPM(bpmValue),
+                  let rhythmStage = RhythmStage(
+                    id: stage.id,
+                    name: stageName,
+                    durationSeconds: duration,
+                    bpm: bpm
+                  ) else {
+                return nil
+            }
+            result.append(rhythmStage)
+        }
+        return result
+    }
+
+    private func synchronizeStageDraft(for newKind: RhythmEditorKind) {
+        guard newKind == .multi else {
+            if let firstStage = stages.first,
+               let bpm = Int(firstStage.bpm),
+               BPM(bpm) != nil {
+                bpmValue = bpm
+            }
+            return
+        }
+
+        if stages.isEmpty {
+            stages = [RhythmEditorStageDraft(bpm: "\(bpmValue)")]
+        }
+        if stages[0].name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            stages[0].name = "阶段 1"
+        }
+        if stages[0].duration.isEmpty {
+            stages[0].duration = "60"
+        }
+        if stages[0].bpm.isEmpty {
+            stages[0].bpm = "\(bpmValue)"
+        }
+    }
+
+    private func addStage() {
+        let sourceBPM = stages.last?.bpm ?? "\(bpmValue)"
+        stages.append(
+            RhythmEditorStageDraft(
+                name: "阶段 \(stages.count + 1)",
+                duration: "60",
+                bpm: sourceBPM
+            )
+        )
+    }
+
+    private func removeStage(at index: Int) {
+        guard stages.count > 1, stages.indices.contains(index) else { return }
+        stages.remove(at: index)
+    }
+
+    private func moveStage(at index: Int, by offset: Int) {
+        let destination = index + offset
+        guard stages.indices.contains(index),
+              stages.indices.contains(destination) else {
+            return
+        }
+        stages.swapAt(index, destination)
     }
 }
 

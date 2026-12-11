@@ -85,6 +85,9 @@ public struct Rhythm: Identifiable, Equatable, Codable, Sendable {
         }
 
         let trimmedName = name?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if stages.count > 1, trimmedName?.isEmpty != false {
+            return nil
+        }
         self.id = id
         self.name = trimmedName?.isEmpty == false ? trimmedName : nil
         self.stages = stages
@@ -142,6 +145,27 @@ public struct Rhythm: Identifiable, Equatable, Codable, Sendable {
             stages: [stage],
             updatedAt: updatedAt
         )
+    }
+
+    public static func multiStage(
+        name: String?,
+        stages: [RhythmStage],
+        id: UUID = UUID(),
+        updatedAt: Date = Date()
+    ) -> Rhythm? {
+        let trimmedName = name?.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !stages.isEmpty,
+              trimmedName?.isEmpty == false,
+              stages.allSatisfy({ !$0.name.isEmpty }),
+              let rhythm = Rhythm(
+                id: id,
+                name: name,
+                stages: stages,
+                updatedAt: updatedAt
+              ) else {
+            return nil
+        }
+        return rhythm
     }
 
     public static func defaultSingleStage(
