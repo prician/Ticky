@@ -2,66 +2,80 @@ import XCTest
 
 @MainActor
 final class TickyPhoneUITests: XCTestCase {
-    func test首次启动显示默认180BPM() {
-        let app = launchFreshApp()
+    func test00首次启动显示默认180BPM() {
+        // 首次安装状态由模拟器侧卸载 App 保证；测试进程内卸载后无法重装。
+        let app = launchApp()
 
         XCTAssertEqual(app.staticTexts["bpmValue"].label, "180")
     }
 
-    func test加减按钮每次调整1BPM() {
-        let app = launchFreshApp()
+    func test加减按钮每次调整1BPM() throws {
+        let app = launchApp()
 
         let increase = app.buttons["bpmIncreaseButton"]
         let decrease = app.buttons["bpmDecreaseButton"]
+        let slider = app.sliders["bpmSlider"]
         XCTAssertTrue(increase.waitForExistence(timeout: 3))
         XCTAssertTrue(decrease.waitForExistence(timeout: 3))
-
-        increase.tap()
-        XCTAssertEqual(app.staticTexts["bpmValue"].label, "181")
+        XCTAssertTrue(slider.waitForExistence(timeout: 3))
+        moveToBoundary(240, app: app, slider: slider)
 
         decrease.tap()
-        XCTAssertEqual(app.staticTexts["bpmValue"].label, "180")
+        waitForBPM(app, "239")
+        increase.tap()
+        waitForBPM(app, "240")
     }
 
     func testBPM边界80和240不能越界() {
-        let minimumApp = launchApp(testBPM: "80")
-        let decrease = minimumApp.buttons["bpmDecreaseButton"]
-        for _ in 0..<10 { decrease.tap() }
-        XCTAssertEqual(minimumApp.staticTexts["bpmValue"].label, "80")
-        minimumApp.terminate()
+        let app = launchApp()
+        let slider = app.sliders["bpmSlider"]
+        XCTAssertTrue(slider.waitForExistence(timeout: 3))
+        moveToBoundary(80, app: app, slider: slider)
 
-        let maximumApp = launchApp(testBPM: "240")
-        let increase = maximumApp.buttons["bpmIncreaseButton"]
+        let decrease = app.buttons["bpmDecreaseButton"]
+        XCTAssertTrue(decrease.waitForExistence(timeout: 3))
+        for _ in 0..<10 { decrease.tap() }
+        waitForBPM(app, "80")
+
+        moveToBoundary(240, app: app, slider: slider)
+        let increase = app.buttons["bpmIncreaseButton"]
+        XCTAssertTrue(increase.waitForExistence(timeout: 3))
         for _ in 0..<10 { increase.tap() }
-        XCTAssertEqual(maximumApp.staticTexts["bpmValue"].label, "240")
+        waitForBPM(app, "240")
     }
 
     func test滑杆与BPM数字保持同一合法值() {
-        let app = launchFreshApp()
+        let app = launchApp()
         let slider = app.sliders["bpmSlider"]
         XCTAssertTrue(slider.waitForExistence(timeout: 3))
 
-        slider.coordinate(withNormalizedOffset: CGVector(dx: 0.625, dy: 0.5))
-            .press(forDuration: 0.1, thenDragTo: slider.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
+        moveToBoundary(240, app: app, slider: slider)
+        slider.adjust(toNormalizedSliderPosition: 0.5)
+        waitForBPMChange(app, from: "240")
 
         let adjustedBPM = app.staticTexts["bpmValue"].label
-        XCTAssertNotEqual(adjustedBPM, "180")
         let value = Int(adjustedBPM) ?? 0
         XCTAssertTrue(80...240 ~= value, "滑杆应产生合法 BPM，实际为 \(adjustedBPM)")
     }
 
     func test快速连续修改后重启恢复最终BPM() {
-        let app = launchFreshApp()
+        let app = launchApp()
         let slider = app.sliders["bpmSlider"]
         XCTAssertTrue(slider.waitForExistence(timeout: 3))
 
+        moveToBoundary(240, app: app, slider: slider)
+        let firstBPM = app.staticTexts["bpmValue"].label
         slider.adjust(toNormalizedSliderPosition: 0.1)
+        waitForBPMChange(app, from: firstBPM)
+        let secondBPM = app.staticTexts["bpmValue"].label
         slider.adjust(toNormalizedSliderPosition: 0.55)
+        waitForBPMChange(app, from: secondBPM)
+        let thirdBPM = app.staticTexts["bpmValue"].label
         slider.adjust(toNormalizedSliderPosition: 0.9)
+        waitForBPMChange(app, from: thirdBPM)
         let finalBPM = app.staticTexts["bpmValue"].label
 
         app.terminate()
-        app.launchArguments = []
         app.launch()
 
         XCTAssertTrue(app.staticTexts["bpmValue"].waitForExistence(timeout: 3))
@@ -69,7 +83,7 @@ final class TickyPhoneUITests: XCTestCase {
     }
 
     func test页面没有保存播放或远程控制且不虚假同步() {
-        let app = launchFreshApp()
+        let app = launchApp()
 
         XCTAssertTrue(app.staticTexts["watchPrompt"].waitForExistence(timeout: 3))
         XCTAssertEqual(app.staticTexts["watchPrompt"].label, "在手表上开始")
@@ -89,20 +103,45 @@ final class TickyPhoneUITests: XCTestCase {
         XCTAssertEqual(app.buttons.count, 2)
     }
 
-    private func launchFreshApp() -> XCUIApplication {
-        launchApp()
-    }
-
-    private func launchApp(testBPM: String? = nil) -> XCUIApplication {
+    private func launchApp() -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-reset-bpm"]
-        if let testBPM {
-            app.launchArguments += ["-test-bpm", testBPM]
-        }
         app.launch()
 
         let bpmValue = app.staticTexts["bpmValue"]
         XCTAssertTrue(bpmValue.waitForExistence(timeout: 3))
         return app
+    }
+
+    private func moveToBoundary(_ boundary: Int, app: XCUIApplication, slider: XCUIElement) {
+        let buttonIdentifier = boundary == 80 ? "bpmDecreaseButton" : "bpmIncreaseButton"
+        let button = app.buttons[buttonIdentifier]
+        XCTAssertTrue(button.waitForExistence(timeout: 3))
+
+        slider.adjust(toNormalizedSliderPosition: boundary == 80 ? 0 : 1)
+
+        let bpmValue = app.staticTexts["bpmValue"]
+        for _ in 0..<200 {
+            guard Int(bpmValue.label) != boundary else { break }
+            button.tap()
+        }
+        waitForBPM(app, "\(boundary)")
+    }
+
+    private func waitForBPM(_ app: XCUIApplication, _ expected: String) {
+        let bpmValue = app.staticTexts["bpmValue"]
+        let expectation = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "label == %@", expected),
+            object: bpmValue
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: 3), .completed)
+    }
+
+    private func waitForBPMChange(_ app: XCUIApplication, from original: String) {
+        let bpmValue = app.staticTexts["bpmValue"]
+        let expectation = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "label != %@", original),
+            object: bpmValue
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: 3), .completed)
     }
 }

@@ -12,15 +12,6 @@ struct TickyPhoneApp: App {
     init() {
         let defaults = UserDefaults.standard
         let storage = UserDefaultsBPMSyncStorage(defaults: defaults)
-        if ProcessInfo.processInfo.arguments.contains("-reset-bpm") {
-            storage.reset()
-        }
-        if let index = ProcessInfo.processInfo.arguments.firstIndex(of: "-test-bpm"),
-           ProcessInfo.processInfo.arguments.indices.contains(index + 1),
-           let value = Int(ProcessInfo.processInfo.arguments[index + 1]),
-           let bpm = BPM(value) {
-            storage.saveBPM(bpm)
-        }
 
         let session = MetronomeSession(
             audioPlaybackService: iPhoneAudioPlaybackService(),
