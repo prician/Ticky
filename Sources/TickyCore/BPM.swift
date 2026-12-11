@@ -15,4 +15,26 @@ public struct BPM: Equatable, Codable, Sendable {
         }
         self.value = value
     }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let value = try container.decode(Int.self, forKey: .value)
+        guard let bpm = BPM(value) else {
+            throw DecodingError.dataCorruptedError(
+                forKey: .value,
+                in: container,
+                debugDescription: "BPM must be between 80 and 240"
+            )
+        }
+        self = bpm
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(value, forKey: .value)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case value
+    }
 }

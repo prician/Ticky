@@ -436,6 +436,25 @@ final class MetronomeSessionTests: XCTestCase {
         XCTAssertEqual(audio.resumeCount, 1)
     }
 
+    func test暂停后继续触发音频路由失败会停止音频并回到待机错误() throws {
+        let audio = AudioPlaybackServiceSpy()
+        audio.resumeTriggersAudioRouteFailure = true
+        audio.resumeError = AudioPlaybackErrorStub.resumeFailed
+        let storage = BPMStorageSpy()
+        let session = MetronomeSession(
+            audioPlaybackService: audio,
+            bpmStorage: storage
+        )
+        session.start()
+        try session.pause()
+
+        XCTAssertThrowsError(try session.resume())
+
+        XCTAssertEqual(session.state, .idle)
+        XCTAssertEqual(session.error, .audioRouteUnavailable)
+        XCTAssertEqual(audio.stopCount, 1)
+    }
+
     func test结束失败时保持原状态() throws {
         for shouldPauseFirst in [false, true] {
             let audio = AudioPlaybackServiceSpy()
@@ -587,6 +606,7 @@ private final class AudioPlaybackServiceSpy: AudioPlaybackService {
     var pauseError: Error?
     var resumeError: Error?
     var stopError: Error?
+    var resumeTriggersAudioRouteFailure = false
 
     func start(bpm: BPM) throws {
         startedBPMs.append(bpm)
@@ -607,6 +627,9 @@ private final class AudioPlaybackServiceSpy: AudioPlaybackService {
     func resume() throws {
         resumeCount += 1
         commandLog.append("resume")
+        if resumeTriggersAudioRouteFailure {
+            onAudioRouteFailure?()
+        }
         if let resumeError {
             throw resumeError
         }

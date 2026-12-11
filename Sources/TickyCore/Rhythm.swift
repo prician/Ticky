@@ -26,6 +26,37 @@ public struct RhythmStage: Identifiable, Equatable, Codable, Sendable {
         self.bpm = bpm
         self.accentPattern = accentPattern
     }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let id = try container.decode(UUID.self, forKey: .id)
+        let name = try container.decode(String.self, forKey: .name)
+        let durationSeconds = try container.decode(Int.self, forKey: .durationSeconds)
+        let bpm = try container.decode(BPM.self, forKey: .bpm)
+        let accentPattern = try container.decode(AccentPattern.self, forKey: .accentPattern)
+        guard let stage = RhythmStage(
+            id: id,
+            name: name,
+            durationSeconds: durationSeconds,
+            bpm: bpm,
+            accentPattern: accentPattern
+        ) else {
+            throw DecodingError.dataCorruptedError(
+                forKey: .durationSeconds,
+                in: container,
+                debugDescription: "Rhythm stage duration must be positive"
+            )
+        }
+        self = stage
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case name
+        case durationSeconds
+        case bpm
+        case accentPattern
+    }
 }
 
 public struct Rhythm: Identifiable, Equatable, Codable, Sendable {
@@ -55,6 +86,37 @@ public struct Rhythm: Identifiable, Equatable, Codable, Sendable {
         self.stages = stages
         self.updatedAt = updatedAt
         self.deletedAt = deletedAt
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let id = try container.decode(UUID.self, forKey: .id)
+        let name = try container.decodeIfPresent(String.self, forKey: .name)
+        let stages = try container.decode([RhythmStage].self, forKey: .stages)
+        let updatedAt = try container.decode(Date.self, forKey: .updatedAt)
+        let deletedAt = try container.decodeIfPresent(Date.self, forKey: .deletedAt)
+        guard let rhythm = Rhythm(
+            id: id,
+            name: name,
+            stages: stages,
+            updatedAt: updatedAt,
+            deletedAt: deletedAt
+        ) else {
+            throw DecodingError.dataCorruptedError(
+                forKey: .stages,
+                in: container,
+                debugDescription: "Rhythm requires stages with valid names"
+            )
+        }
+        self = rhythm
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case name
+        case stages
+        case updatedAt
+        case deletedAt
     }
 
     public static func singleStage(

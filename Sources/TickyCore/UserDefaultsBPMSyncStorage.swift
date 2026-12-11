@@ -25,7 +25,7 @@ public struct UserDefaultsBPMSyncStorage: BPMStorage, BPMSyncRecordStorage, Rhyt
     nonisolated public func loadCurrentRhythm() -> Rhythm? {
         if let data = defaults.data(forKey: Self.currentRhythmKey),
            let rhythm = try? JSONDecoder().decode(Rhythm.self, from: data) {
-            return rhythm
+            return reconciledCurrentRhythm(rhythm)
         }
 
         let bpm = loadBPM().flatMap(BPM.init) ?? .defaultValue
@@ -34,6 +34,32 @@ public struct UserDefaultsBPMSyncStorage: BPMStorage, BPMSyncRecordStorage, Rhyt
         }
         saveCurrentRhythm(rhythm)
         return rhythm
+    }
+
+    nonisolated private func reconciledCurrentRhythm(_ rhythm: Rhythm) -> Rhythm {
+        guard rhythm.isSingleStage,
+              let storedBPM = loadBPM().flatMap(BPM.init),
+              let stage = rhythm.stages.first,
+              storedBPM != stage.bpm,
+              let updatedStage = RhythmStage(
+                id: stage.id,
+                name: stage.name,
+                durationSeconds: stage.durationSeconds,
+                bpm: storedBPM,
+                accentPattern: stage.accentPattern
+              ),
+              let updatedRhythm = Rhythm(
+                id: rhythm.id,
+                name: rhythm.name,
+                stages: [updatedStage],
+                updatedAt: rhythm.updatedAt,
+                deletedAt: rhythm.deletedAt
+              ) else {
+            return rhythm
+        }
+
+        saveCurrentRhythm(updatedRhythm)
+        return updatedRhythm
     }
 
     nonisolated public func saveCurrentRhythm(_ rhythm: Rhythm) {
