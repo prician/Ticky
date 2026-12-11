@@ -553,6 +553,44 @@ final class TickyPhoneUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["已完成"].exists)
     }
 
+    func test单段会话显示计时选择且多段节奏隐藏总计时() {
+        let app = launchApp()
+        let timerPicker = app.buttons["sessionTimerPicker"]
+        XCTAssertTrue(timerPicker.waitForExistence(timeout: 3))
+        XCTAssertTrue(timerPicker.label.contains("关闭") || timerPicker.label.contains("计时"))
+        timerPicker.tap()
+
+        let fiveMinuteTimer = app.buttons["sessionTimerOption5"]
+        XCTAssertTrue(fiveMinuteTimer.waitForExistence(timeout: 3))
+        fiveMinuteTimer.tap()
+        XCTAssertTrue(timerPicker.label.contains("5 分钟"))
+
+        app.tabBars.buttons["节奏"].tap()
+        app.buttons["addRhythmButton"].tap()
+        let multiStage = app.buttons["多段节奏"]
+        XCTAssertTrue(multiStage.waitForExistence(timeout: 3))
+        multiStage.tap()
+
+        replaceText(app.textFields["rhythmNameField"], with: "无总计时多段")
+        app.buttons["addStageButton"].tap()
+        replaceText(app.textFields["stageNameField_0"], with: "热身")
+        replaceText(app.textFields["stageDurationField_0"], with: "1")
+        replaceText(app.textFields["stageBPMField_0"], with: "160")
+        replaceText(app.textFields["stageNameField_1"], with: "跑步")
+        replaceText(app.textFields["stageDurationField_1"], with: "1")
+        replaceText(app.textFields["stageBPMField_1"], with: "180")
+        app.buttons["saveRhythmButton"].tap()
+
+        let row = app.buttons["rhythmRow_无总计时多段"]
+        XCTAssertTrue(row.waitForExistence(timeout: 3))
+        row.tap()
+        app.tabBars.buttons["节拍"].tap()
+
+        XCTAssertEqual(app.staticTexts["currentRhythmTitle"].label, "无总计时多段")
+        XCTAssertFalse(app.buttons["sessionTimerPicker"].exists)
+        XCTAssertFalse(app.staticTexts["sessionTimerRemaining"].exists)
+    }
+
     private func launchApp(reset: Bool = true) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = reset ? ["--ui-testing-reset"] : []

@@ -97,6 +97,7 @@ private struct PhoneTabShell: View {
 private struct PhoneMetronomeTab: View {
     let session: MetronomeSession
     let syncStatus: SharedConfigurationSyncStatus
+    @State private var showingSessionTimer = false
 
     var body: some View {
         AdaptiveLayoutReader(referenceWidth: 393) { adapt in
@@ -117,6 +118,12 @@ private struct PhoneMetronomeTab: View {
                 session.refreshExecutionProgress()
                 try? await Task.sleep(for: .seconds(1))
             }
+        }
+        .sheet(isPresented: $showingSessionTimer) {
+            PhoneSessionTimerSelectionView(
+                session: session,
+                isPresented: $showingSessionTimer
+            )
         }
     }
 
@@ -212,6 +219,23 @@ private struct PhoneMetronomeTab: View {
                 .pickerStyle(.segmented)
                 .accessibilityIdentifier("accentPatternPicker")
                 .padding(.horizontal, adapt(12))
+
+                Button {
+                    showingSessionTimer = true
+                } label: {
+                    HStack(spacing: adapt(6)) {
+                        Image(systemName: "timer")
+                        Text("计时 \(session.singleStageTimer.title)")
+                    }
+                    .font(.system(size: adapt(14), weight: .semibold, design: .rounded))
+                    .foregroundStyle(Theme.onSecondaryButton)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: adapt(42))
+                    .background(Theme.secondaryButton, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("sessionTimerPicker")
+                .padding(.horizontal, adapt(12))
             }
 
             if session.state != .idle {
@@ -229,6 +253,14 @@ private struct PhoneMetronomeTab: View {
                                 .foregroundStyle(Theme.phoneText.opacity(0.58))
                                 .monospacedDigit()
                                 .accessibilityIdentifier("stageRemaining")
+                        }
+
+                        if let timerRemainingSeconds = session.timerRemainingSeconds {
+                            Text("定时剩余 \(formattedDuration(timerRemainingSeconds))")
+                                .font(.system(size: adapt(15), weight: .semibold, design: .rounded))
+                                .foregroundStyle(Theme.phoneText.opacity(0.65))
+                                .monospacedDigit()
+                                .accessibilityIdentifier("sessionTimerRemaining")
                         }
 
                         Text("本次执行 \(formattedDuration(session.executionDurationSeconds))")
@@ -408,6 +440,78 @@ private struct PhoneMetronomeTab: View {
             Theme.accent
         case .unavailable:
             Theme.phoneText.opacity(0.42)
+        }
+    }
+}
+
+private struct PhoneSessionTimerSelectionView: View {
+    let session: MetronomeSession
+    @Binding var isPresented: Bool
+    @State private var customMinutes: Int
+
+    init(session: MetronomeSession, isPresented: Binding<Bool>) {
+        self.session = session
+        _isPresented = isPresented
+        _customMinutes = State(initialValue: session.singleStageTimer.minutes ?? 15)
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("单段会话计时") {
+                    timerOptionButton(.off)
+                    ForEach(SingleStageSessionTimer.presets, id: \.self) { timer in
+                        timerOptionButton(timer)
+                    }
+                }
+
+                Section("自定义") {
+                    Stepper("\(customMinutes) 分钟", value: $customMinutes, in: 1...180)
+                        .accessibilityIdentifier("sessionTimerCustomMinutes")
+
+                    Button("使用 \(customMinutes) 分钟") {
+                        guard let timer = SingleStageSessionTimer(customMinutes: customMinutes),
+                              session.setSingleStageTimer(timer) else {
+                            return
+                        }
+                        isPresented = false
+                    }
+                    .accessibilityIdentifier("sessionTimerCustomApplyButton")
+                }
+            }
+            .navigationTitle("计时")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("关闭") {
+                        isPresented = false
+                    }
+                }
+            }
+        }
+    }
+
+    private func timerOptionButton(_ timer: SingleStageSessionTimer) -> some View {
+        Button {
+            session.setSingleStageTimer(timer)
+            isPresented = false
+        } label: {
+            HStack {
+                Text(timer.title)
+                Spacer()
+                if session.singleStageTimer == timer {
+                    Image(systemName: "checkmark")
+                }
+            }
+        }
+        .accessibilityIdentifier(timerAccessibilityIdentifier(timer))
+    }
+
+    private func timerAccessibilityIdentifier(_ timer: SingleStageSessionTimer) -> String {
+        switch timer {
+        case .off:
+            "sessionTimerOptionOff"
+        case .minutes(let minutes):
+            "sessionTimerOption\(minutes)"
         }
     }
 }

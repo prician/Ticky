@@ -67,6 +67,8 @@ public final class MetronomeSession {
     public var onSharedConfigurationChange: ((SharedConfigurationLocalChange) -> Void)?
     public var onSessionRecordCreated: ((SessionRecord) -> Void)?
     public var onStageTransition: ((RhythmStage) -> Void)?
+    public var onSingleStageTimerExpired: (() -> Void)?
+    public private(set) var singleStageTimer: SingleStageSessionTimer = .off
 
     private let audioPlaybackService: any AudioPlaybackService
     private let bpmStorage: any BPMStorage
@@ -79,6 +81,7 @@ public final class MetronomeSession {
     private var lastExecutionDurationSeconds: TimeInterval = 0
     private var lastAppliedStageIndex = 0
     private var liveSessionBPM: BPM?
+    private var activeSingleStageTimerDurationSeconds: TimeInterval?
 
     public var bpm: BPM {
         if state != .idle {
@@ -110,6 +113,21 @@ public final class MetronomeSession {
 
     public var currentStageName: String? {
         activeStage?.name
+    }
+
+    public var isSingleStageTimerAvailable: Bool {
+        if state != .idle, let activeSnapshot {
+            return activeSnapshot.rhythm.isSingleStage
+        }
+        return currentRhythm.isSingleStage
+    }
+
+    public var timerRemainingSeconds: TimeInterval? {
+        guard isSingleStageTimerAvailable,
+              let activeSingleStageTimerDurationSeconds else {
+            return nil
+        }
+        return max(0, activeSingleStageTimerDurationSeconds - executionDurationSeconds)
     }
 
     public var stageRemainingSeconds: TimeInterval {
@@ -223,6 +241,15 @@ public final class MetronomeSession {
         guard let updatedRhythm = updateCurrentRhythmBPM(bpm) else { return }
         bpmStorage.saveBPM(bpm)
         onSharedConfigurationChange?(.saveCurrentRhythm(updatedRhythm))
+    }
+
+    @discardableResult
+    public func setSingleStageTimer(_ timer: SingleStageSessionTimer) -> Bool {
+        guard state == .idle, currentRhythm.isSingleStage, timer.isValid else {
+            return false
+        }
+        singleStageTimer = timer
+        return true
     }
 
     public func setAccentPattern(_ accentPattern: AccentPattern) {
@@ -506,9 +533,15 @@ public final class MetronomeSession {
     }
 
     public func refreshExecutionProgress() {
-        guard state == .playing,
-              let snapshot = activeSnapshot,
-              snapshot.rhythm.stages.count > 1 else {
+        guard state == .playing, let snapshot = activeSnapshot else { return }
+
+        if snapshot.rhythm.isSingleStage {
+            if let activeSingleStageTimerDurationSeconds,
+               executionDurationSeconds >= activeSingleStageTimerDurationSeconds {
+                try? audioPlaybackService.stop()
+                finishSession(error: nil, completesRecord: true)
+                onSingleStageTimerExpired?()
+            }
             return
         }
 
@@ -550,6 +583,9 @@ public final class MetronomeSession {
             )
             activeSnapshot = snapshot
             liveSessionBPM = bpm
+            activeSingleStageTimerDurationSeconds = snapshot.rhythm.isSingleStage
+                ? singleStageTimer.durationSeconds
+                : nil
             accumulatedPlaybackSeconds = 0
             lastExecutionDurationSeconds = 0
             lastAppliedStageIndex = 0
@@ -559,6 +595,7 @@ public final class MetronomeSession {
         } catch {
             activeSnapshot = nil
             liveSessionBPM = nil
+            activeSingleStageTimerDurationSeconds = nil
             playbackStartedAt = nil
             accumulatedPlaybackSeconds = 0
             lastExecutionDurationSeconds = 0
@@ -587,6 +624,7 @@ public final class MetronomeSession {
 
         activeSnapshot = nil
         liveSessionBPM = nil
+        activeSingleStageTimerDurationSeconds = nil
         lastAppliedStageIndex = 0
         state = .idle
         if let pendingSharedConfiguration {

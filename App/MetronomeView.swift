@@ -7,6 +7,7 @@ struct MetronomeView: View {
     @State private var showingEndConfirmation = false
     @State private var showingRhythmSelection = false
     @State private var showingStageProgress = false
+    @State private var showingSessionTimer = false
 
     private var crownBPM: Binding<Double> {
         Binding(
@@ -70,6 +71,12 @@ struct MetronomeView: View {
                 isPresented: $showingRhythmSelection
             )
         }
+        .sheet(isPresented: $showingSessionTimer) {
+            WatchSessionTimerSelectionView(
+                session: session,
+                isPresented: $showingSessionTimer
+            )
+        }
     }
 
     private func sessionView(adapt: AdaptiveLayout) -> some View {
@@ -123,7 +130,29 @@ struct MetronomeView: View {
                     .accessibilityIdentifier("accentPatternLabel")
             }
 
+            if session.state == .idle, session.currentRhythm.isSingleStage {
+                Button {
+                    showingSessionTimer = true
+                } label: {
+                    Text("计时 \(session.singleStageTimer.title)")
+                        .font(.system(size: adapt(11), weight: .semibold, design: .rounded))
+                        .foregroundStyle(Theme.onSecondaryButton)
+                        .padding(.horizontal, adapt(8))
+                        .padding(.vertical, adapt(3))
+                        .background(Theme.secondaryButton, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("sessionTimerPicker")
+            }
+
             if session.state != .idle {
+                if let timerRemainingSeconds = session.timerRemainingSeconds {
+                    Text("定时剩余 \(formattedDuration(timerRemainingSeconds))")
+                        .font(.system(size: adapt(11), weight: .medium, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("sessionTimerRemaining")
+                }
                 Text("执行 \(formattedDuration(session.executionDurationSeconds))")
                     .font(.system(size: adapt(12), weight: .medium, design: .rounded))
                     .monospacedDigit()
@@ -373,6 +402,70 @@ struct MetronomeView: View {
         do {
             try session.end()
         } catch {}
+    }
+}
+
+private struct WatchSessionTimerSelectionView: View {
+    let session: MetronomeSession
+    @Binding var isPresented: Bool
+    @State private var customMinutes: Int
+
+    init(session: MetronomeSession, isPresented: Binding<Bool>) {
+        self.session = session
+        _isPresented = isPresented
+        _customMinutes = State(initialValue: session.singleStageTimer.minutes ?? 15)
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("单段会话计时") {
+                    timerOptionButton(.off)
+                    ForEach(SingleStageSessionTimer.presets, id: \.self) { timer in
+                        timerOptionButton(timer)
+                    }
+                }
+
+                Section("自定义") {
+                    Stepper("\(customMinutes) 分钟", value: $customMinutes, in: 1...180)
+                        .accessibilityIdentifier("sessionTimerCustomMinutes")
+                    Button("使用 \(customMinutes) 分钟") {
+                        guard let timer = SingleStageSessionTimer(customMinutes: customMinutes),
+                              session.setSingleStageTimer(timer) else {
+                            return
+                        }
+                        isPresented = false
+                    }
+                    .accessibilityIdentifier("sessionTimerCustomApplyButton")
+                }
+            }
+            .navigationTitle("计时")
+        }
+    }
+
+    private func timerOptionButton(_ timer: SingleStageSessionTimer) -> some View {
+        Button {
+            session.setSingleStageTimer(timer)
+            isPresented = false
+        } label: {
+            HStack {
+                Text(timer.title)
+                Spacer()
+                if session.singleStageTimer == timer {
+                    Image(systemName: "checkmark")
+                }
+            }
+        }
+        .accessibilityIdentifier(timerAccessibilityIdentifier(timer))
+    }
+
+    private func timerAccessibilityIdentifier(_ timer: SingleStageSessionTimer) -> String {
+        switch timer {
+        case .off:
+            "sessionTimerOptionOff"
+        case .minutes(let minutes):
+            "sessionTimerOption\(minutes)"
+        }
     }
 }
 

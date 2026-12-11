@@ -40,6 +40,9 @@ struct TickyApp: App {
         session.onStageTransition = { _ in
             WKInterfaceDevice.current().play(.directionUp)
         }
+        session.onSingleStageTimerExpired = {
+            WKInterfaceDevice.current().play(.notification)
+        }
         transport.attach(to: syncCore)
         for record in session.sessionRecords {
             syncCore.localChange(.saveSessionRecord(record))
