@@ -585,17 +585,20 @@ private struct RhythmEditorStageDraft: Identifiable, Equatable {
     var name: String
     var duration: String
     var bpm: String
+    var accentPattern: AccentPattern
 
     init(
         id: UUID = UUID(),
         name: String = "阶段 1",
         duration: String = "60",
-        bpm: String = "\(BPM.defaultValue.value)"
+        bpm: String = "\(BPM.defaultValue.value)",
+        accentPattern: AccentPattern = .none
     ) {
         self.id = id
         self.name = name
         self.duration = duration
         self.bpm = bpm
+        self.accentPattern = accentPattern
     }
 
     init(stage: RhythmStage) {
@@ -603,6 +606,7 @@ private struct RhythmEditorStageDraft: Identifiable, Equatable {
         self.name = stage.name
         self.duration = "\(stage.durationSeconds)"
         self.bpm = "\(stage.bpm.value)"
+        self.accentPattern = stage.accentPattern
     }
 }
 
@@ -765,6 +769,13 @@ private struct PhoneRhythmEditor: View {
                                 .accessibilityIdentifier("stageBPMField_\(index)")
                         }
 
+                        Picker("重轻音", selection: $stage.accentPattern) {
+                            Text("关闭").tag(AccentPattern.none)
+                            Text("重-轻").tag(AccentPattern.heavyLight)
+                        }
+                        .pickerStyle(.segmented)
+                        .accessibilityIdentifier("stageAccentPatternPicker_\(index)")
+
                         HStack(spacing: 18) {
                             Button {
                                 moveStage(at: index, by: -1)
@@ -815,6 +826,20 @@ private struct PhoneRhythmEditor: View {
                         .foregroundStyle(.red)
                         .accessibilityIdentifier("rhythmValidationMessage")
                 }
+            }
+
+            Section {
+                HStack(spacing: 12) {
+                    ForEach(RhythmRecommendationTemplate.allCases) { template in
+                        Button(template.rhythmName) {
+                            applyTemplate(template)
+                        }
+                        .buttonStyle(.bordered)
+                        .buttonBorderShape(.capsule)
+                        .accessibilityIdentifier("rhythmTemplateButton_\(template.id)")
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .center)
             }
         }
     }
@@ -875,7 +900,8 @@ private struct PhoneRhythmEditor: View {
                     id: stage.id,
                     name: stageName,
                     durationSeconds: duration,
-                    bpm: bpm
+                    bpm: bpm,
+                    accentPattern: stage.accentPattern
                   ) else {
                 return nil
             }
@@ -917,6 +943,11 @@ private struct PhoneRhythmEditor: View {
                 bpm: sourceBPM
             )
         )
+    }
+
+    private func applyTemplate(_ template: RhythmRecommendationTemplate) {
+        name = template.rhythmName
+        stages = template.stages.map(RhythmEditorStageDraft.init(stage:))
     }
 
     private func removeStage(at index: Int) {

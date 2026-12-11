@@ -403,6 +403,93 @@ final class TickyPhoneUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["多段节奏 · 0 分钟"].exists)
     }
 
+    func test推荐模板只预填多段编辑器且不自动保存选择或播放() {
+        let app = launchApp()
+        app.tabBars.buttons["节奏"].tap()
+        app.buttons["addRhythmButton"].tap()
+
+        let multiStage = app.buttons["多段节奏"]
+        XCTAssertTrue(multiStage.waitForExistence(timeout: 3))
+        multiStage.tap()
+
+        let superSlowJog = app.buttons["rhythmTemplateButton_superSlowJog"]
+        scrollToHittable(superSlowJog, in: app, swipingUp: true)
+        XCTAssertTrue(app.buttons["rhythmTemplateButton_running"].exists)
+        XCTAssertEqual(
+            app.buttons.matching(
+                NSPredicate(format: "identifier BEGINSWITH %@", "rhythmTemplateButton_")
+            ).count,
+            2
+        )
+
+        superSlowJog.tap()
+        let nameField = app.textFields["rhythmNameField"]
+        scrollToHittable(nameField, in: app, swipingUp: false)
+        XCTAssertEqual(nameField.value as? String, "超慢跑")
+        XCTAssertTrue(app.buttons["saveRhythmButton"].exists)
+        XCTAssertFalse(app.buttons["pauseButton"].exists)
+
+        app.buttons["cancelRhythmButton"].tap()
+        XCTAssertFalse(app.buttons["rhythmRow_超慢跑"].waitForExistence(timeout: 1))
+
+        app.tabBars.buttons["节拍"].tap()
+        XCTAssertEqual(app.staticTexts["currentRhythmTitle"].label, "180 BPM")
+        XCTAssertTrue(app.buttons["startButton"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["pauseButton"].exists)
+    }
+
+    func test跑步模板预填字段保持可编辑() {
+        let app = launchApp()
+        app.tabBars.buttons["节奏"].tap()
+        app.buttons["addRhythmButton"].tap()
+        app.buttons["多段节奏"].tap()
+
+        let running = app.buttons["rhythmTemplateButton_running"]
+        scrollToHittable(running, in: app, swipingUp: true)
+        running.tap()
+
+        let nameField = app.textFields["rhythmNameField"]
+        scrollToHittable(nameField, in: app, swipingUp: false)
+        XCTAssertEqual(nameField.value as? String, "跑步")
+        replaceText(nameField, with: "轻松跑模板")
+
+        let stageName = app.textFields["stageNameField_0"]
+        scrollToHittable(stageName, in: app, swipingUp: true)
+        XCTAssertEqual(stageName.value as? String, "热身")
+        replaceText(stageName, with: "慢速热身")
+
+        let stageDuration = app.textFields["stageDurationField_0"]
+        XCTAssertEqual(stageDuration.value as? String, "600")
+        replaceText(stageDuration, with: "300")
+
+        let stageBPM = app.textFields["stageBPMField_0"]
+        XCTAssertEqual(stageBPM.value as? String, "170")
+        replaceText(stageBPM, with: "165")
+
+        let accentPicker = app.segmentedControls["stageAccentPatternPicker_0"]
+        scrollToHittable(accentPicker, in: app, swipingUp: true)
+        XCTAssertEqual(accentPicker.value as? String, "关闭")
+        accentPicker.buttons["重-轻"].tap()
+        XCTAssertEqual(accentPicker.value as? String, "重-轻")
+
+        app.buttons["saveRhythmButton"].tap()
+        let row = app.buttons["rhythmRow_轻松跑模板"]
+        XCTAssertTrue(row.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["多段节奏 · 45 分钟"].exists)
+
+        row.swipeLeft()
+        let editAction = app.buttons["编辑"]
+        XCTAssertTrue(editAction.waitForExistence(timeout: 3))
+        editAction.tap()
+        XCTAssertEqual(app.textFields["rhythmNameField"].value as? String, "轻松跑模板")
+        XCTAssertEqual(app.textFields["stageNameField_0"].value as? String, "慢速热身")
+        XCTAssertEqual(app.textFields["stageDurationField_0"].value as? String, "300")
+        XCTAssertEqual(app.textFields["stageBPMField_0"].value as? String, "165")
+        let savedAccentPicker = app.segmentedControls["stageAccentPatternPicker_0"]
+        scrollToHittable(savedAccentPicker, in: app, swipingUp: true)
+        XCTAssertEqual(savedAccentPicker.value as? String, "重-轻")
+    }
+
     func test多段节奏执行暂停冻结阶段并自动结束生成一条记录() {
         let app = launchApp()
         app.tabBars.buttons["节奏"].tap()
@@ -502,6 +589,22 @@ final class TickyPhoneUITests: XCTestCase {
         field.tap()
         let deleteKey = String(repeating: XCUIKeyboardKey.delete.rawValue, count: 20)
         field.typeText(deleteKey + text)
+    }
+
+    private func scrollToHittable(
+        _ element: XCUIElement,
+        in app: XCUIApplication,
+        swipingUp: Bool
+    ) {
+        XCTAssertTrue(element.waitForExistence(timeout: 3))
+        for _ in 0..<8 where !element.isHittable {
+            if swipingUp {
+                app.swipeUp()
+            } else {
+                app.swipeDown()
+            }
+        }
+        XCTAssertTrue(element.isHittable)
     }
 
     private func tapBlockedRecord(_ recordRow: XCUIElement, in app: XCUIApplication) {
