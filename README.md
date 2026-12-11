@@ -12,6 +12,7 @@ Ticky: Run Metronome
 - [MVP 纵向功能分片 Specs](docs/specs/mvp/README.md)
 - [领域词汇表](GLOSSARY.md)
 - [设备测试矩阵](docs/device-matrix.md)
-- [二期规划](docs/backlog.md)
+- [二期 PRD](docs/prd/v2.md)
+- [二期规划 Backlog](docs/backlog.md)
 - [ADR 0001：后台音频机制](docs/adr/0001-background-audio-mechanism.md)
 - [ADR 0002：双音频路由与设备分类](docs/adr/0002-dual-audio-route-device-classes.md)
