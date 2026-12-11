@@ -2,7 +2,7 @@
 import Foundation
 import WatchConnectivity
 
-public enum WatchConnectivityBPMSyncError: Error, Equatable {
+public enum WatchConnectivitySharedConfigurationSyncError: Error, Equatable {
     case unsupported
     case notActivated
     case notPaired
@@ -10,16 +10,17 @@ public enum WatchConnectivityBPMSyncError: Error, Equatable {
 }
 
 @MainActor
-public final class WatchConnectivityBPMTransport: NSObject, BPMSyncTransport {
+public final class WatchConnectivitySharedConfigurationTransport: NSObject,
+    SharedConfigurationTransport {
     private let session: WCSession
-    private weak var core: BPMSyncCore?
+    private weak var core: SharedConfigurationSyncCore?
     private var activationRequested = false
 
     public init(session: WCSession = .default) {
         self.session = session
     }
 
-    public func attach(to core: BPMSyncCore) {
+    public func attach(to core: SharedConfigurationSyncCore) {
         self.core = core
     }
 
@@ -40,25 +41,25 @@ public final class WatchConnectivityBPMTransport: NSObject, BPMSyncTransport {
         session.activate()
     }
 
-    public func send(_ record: BPMSyncRecord) throws {
+    public func send(_ payload: SharedConfigurationPayload) throws {
         guard session.activationState == .activated else {
-            throw WatchConnectivityBPMSyncError.notActivated
+            throw WatchConnectivitySharedConfigurationSyncError.notActivated
         }
 
         #if os(iOS)
         guard session.isPaired else {
-            throw WatchConnectivityBPMSyncError.notPaired
+            throw WatchConnectivitySharedConfigurationSyncError.notPaired
         }
         guard session.isWatchAppInstalled else {
-            throw WatchConnectivityBPMSyncError.watchAppNotInstalled
+            throw WatchConnectivitySharedConfigurationSyncError.watchAppNotInstalled
         }
         #endif
 
-        try session.updateApplicationContext(record.applicationContext)
+        try session.updateApplicationContext(payload.applicationContext)
     }
 }
 
-extension WatchConnectivityBPMTransport: WCSessionDelegate {
+extension WatchConnectivitySharedConfigurationTransport: WCSessionDelegate {
     public nonisolated func session(
         _ session: WCSession,
         activationDidCompleteWith activationState: WCSessionActivationState,
@@ -79,11 +80,13 @@ extension WatchConnectivityBPMTransport: WCSessionDelegate {
         _ session: WCSession,
         didReceiveApplicationContext applicationContext: [String: Any]
     ) {
-        guard let record = BPMSyncRecord(applicationContext: applicationContext) else {
+        guard let payload = SharedConfigurationPayload(
+            applicationContext: applicationContext
+        ) else {
             return
         }
         Task { @MainActor [weak self] in
-            self?.core?.receiveRecord(record)
+            self?.core?.receivePayload(payload)
         }
     }
 

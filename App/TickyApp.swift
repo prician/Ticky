@@ -7,8 +7,8 @@ import TickyWatchAudio
 struct TickyApp: App {
     @Environment(\.scenePhase) private var scenePhase
     @State private var session: MetronomeSession
-    @State private var syncCore: BPMSyncCore
-    private let syncTransport: WatchConnectivityBPMTransport
+    @State private var syncCore: SharedConfigurationSyncCore
+    private let syncTransport: WatchConnectivitySharedConfigurationTransport
 
     init() {
         let defaults = UserDefaults.standard
@@ -16,22 +16,24 @@ struct TickyApp: App {
 
         let session = MetronomeSession(
             audioPlaybackService: WatchAudioPlaybackService(),
+            rhythmStorage: storage,
             bpmStorage: storage
         )
-        let transport = WatchConnectivityBPMTransport()
-        let syncCore = BPMSyncCore(
+        let transport = WatchConnectivitySharedConfigurationTransport()
+        let syncCore = SharedConfigurationSyncCore(
             sourceID: UserDefaultsBPMSyncStorage.stableSourceID(defaults: defaults),
             storage: storage,
             transport: transport,
-            clock: SystemBPMSyncClock(),
-            applyRemoteBPM: { [weak session] bpm in
-                session?.applySyncedBPM(bpm)
+            clock: SystemSharedConfigurationSyncClock(),
+            applyRemoteConfiguration: { [weak session] configuration in
+                session?.applySharedConfiguration(configuration)
             }
         )
-        session.onLocalBPMChange = { [weak syncCore] bpm in
-            syncCore?.localBPMDidChange(bpm)
+        session.onSharedConfigurationChange = { [weak syncCore] change in
+            syncCore?.localChange(change)
         }
         transport.attach(to: syncCore)
+        session.applySharedConfiguration(syncCore.configuration)
 
         _session = State(initialValue: session)
         _syncCore = State(initialValue: syncCore)

@@ -9,8 +9,8 @@ private let activeSessionGuardToast = "请先结束当前节拍后再切换节�
 struct TickyPhoneApp: App {
     @Environment(\.scenePhase) private var scenePhase
     @State private var session: MetronomeSession
-    @State private var syncCore: BPMSyncCore
-    private let syncTransport: WatchConnectivityBPMTransport
+    @State private var syncCore: SharedConfigurationSyncCore
+    private let syncTransport: WatchConnectivitySharedConfigurationTransport
 
     init() {
         let defaults = UserDefaults.standard
@@ -29,20 +29,21 @@ struct TickyPhoneApp: App {
             bpmStorage: storage,
             sessionRecordStorage: sessionRecordStorage
         )
-        let transport = WatchConnectivityBPMTransport()
-        let syncCore = BPMSyncCore(
+        let transport = WatchConnectivitySharedConfigurationTransport()
+        let syncCore = SharedConfigurationSyncCore(
             sourceID: UserDefaultsBPMSyncStorage.stableSourceID(defaults: defaults),
             storage: storage,
             transport: transport,
-            clock: SystemBPMSyncClock(),
-            applyRemoteBPM: { [weak session] bpm in
-                session?.applySyncedBPM(bpm)
+            clock: SystemSharedConfigurationSyncClock(),
+            applyRemoteConfiguration: { [weak session] configuration in
+                session?.applySharedConfiguration(configuration)
             }
         )
-        session.onLocalBPMChange = { [weak syncCore] bpm in
-            syncCore?.localBPMDidChange(bpm)
+        session.onSharedConfigurationChange = { [weak syncCore] change in
+            syncCore?.localChange(change)
         }
         transport.attach(to: syncCore)
+        session.applySharedConfiguration(syncCore.configuration)
 
         _session = State(initialValue: session)
         _syncCore = State(initialValue: syncCore)
@@ -65,7 +66,7 @@ struct TickyPhoneApp: App {
 
 private struct PhoneTabShell: View {
     let session: MetronomeSession
-    let syncStatus: BPMSyncStatus
+    let syncStatus: SharedConfigurationSyncStatus
 
     var body: some View {
         TabView {
@@ -90,7 +91,7 @@ private struct PhoneTabShell: View {
 
 private struct PhoneMetronomeTab: View {
     let session: MetronomeSession
-    let syncStatus: BPMSyncStatus
+    let syncStatus: SharedConfigurationSyncStatus
 
     var body: some View {
         AdaptiveLayoutReader(referenceWidth: 393) { adapt in

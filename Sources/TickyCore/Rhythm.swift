@@ -60,6 +60,10 @@ public struct RhythmStage: Identifiable, Equatable, Codable, Sendable {
 }
 
 public struct Rhythm: Identifiable, Equatable, Codable, Sendable {
+    public static let defaultSingleStageID = UUID(
+        uuidString: "00000000-0000-0000-0000-000000000180"
+    )!
+
     public let id: UUID
     public let name: String?
     public let stages: [RhythmStage]
@@ -138,6 +142,17 @@ public struct Rhythm: Identifiable, Equatable, Codable, Sendable {
             stages: [stage],
             updatedAt: updatedAt
         )
+    }
+
+    public static func defaultSingleStage(
+        bpm: BPM = .defaultValue,
+        updatedAt: Date = Date()
+    ) -> Rhythm {
+        singleStage(
+            bpm: bpm,
+            id: defaultSingleStageID,
+            updatedAt: updatedAt
+        )!
     }
 
     public var isSingleStage: Bool {

@@ -4,6 +4,7 @@ import TickyCore
 struct MetronomeView: View {
     let session: MetronomeSession
     @State private var showingEndConfirmation = false
+    @State private var showingRhythmSelection = false
 
     private var crownBPM: Binding<Double> {
         Binding(
@@ -46,13 +47,33 @@ struct MetronomeView: View {
         } message: {
             Text("确定结束本次节拍会话吗？")
         }
+        .sheet(isPresented: $showingRhythmSelection) {
+            WatchRhythmSelectionView(
+                session: session,
+                isPresented: $showingRhythmSelection
+            )
+        }
     }
 
     private func sessionView(adapt: AdaptiveLayout) -> some View {
         VStack(spacing: adapt(6)) {
-            Text(statusTitle)
-                .font(.system(size: adapt(13), weight: .semibold, design: .rounded))
-                .foregroundStyle(session.state == .idle ? Color.primary : Theme.accent)
+            if session.state == .idle {
+                Button {
+                    showingRhythmSelection = true
+                } label: {
+                    Text(session.currentRhythm.displayName)
+                        .font(.system(size: adapt(13), weight: .semibold, design: .rounded))
+                        .foregroundStyle(Color.primary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("currentRhythmButton")
+            } else {
+                Text(statusTitle)
+                    .font(.system(size: adapt(13), weight: .semibold, design: .rounded))
+                    .foregroundStyle(Theme.accent)
+            }
 
             Spacer(minLength: 0)
 
@@ -210,5 +231,41 @@ struct MetronomeView: View {
         do {
             try session.end()
         } catch {}
+    }
+}
+
+private struct WatchRhythmSelectionView: View {
+    let session: MetronomeSession
+    @Binding var isPresented: Bool
+
+    var body: some View {
+        NavigationStack {
+            List(session.savedRhythms) { rhythm in
+                Button {
+                    guard session.selectRhythm(id: rhythm.id) == .selected else { return }
+                    isPresented = false
+                } label: {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(rhythm.displayName)
+                            .font(.system(size: 15, weight: .semibold, design: .rounded))
+                        Text(rhythm.stageSummary)
+                            .font(.system(size: 11, design: .rounded))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("rhythmSelectionRow_\(rhythm.id.uuidString)")
+            }
+            .navigationTitle("选择节奏")
+        }
+    }
+}
+
+private extension Rhythm {
+    var stageSummary: String {
+        if let bpm = singleStageBPM {
+            return "\(bpm.value) BPM"
+        }
+        return "\(stages.count) 个阶段"
     }
 }

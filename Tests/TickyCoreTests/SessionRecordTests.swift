@@ -32,12 +32,16 @@ final class SessionRecordTests: XCTestCase {
         XCTAssertTrue(storage.records.isEmpty)
     }
 
-    func test运动中同步BPM不改变记录中的执行快照() throws {
+    func test运动中应用共享配置不改变记录中的执行快照() throws {
         let storage = SessionRecordStorageSpy()
         let session = makeSession(storage: storage)
+        let remoteRhythm = try XCTUnwrap(Rhythm.singleStage(
+            bpm: BPM(205)!,
+            updatedAt: Date(timeIntervalSince1970: 2_000)
+        ))
 
         session.start()
-        session.applySyncedBPM(BPM(205)!)
+        session.applySharedConfiguration(sharedConfiguration(for: remoteRhythm))
         try session.end()
 
         let record = try XCTUnwrap(session.sessionRecords.first)
@@ -117,6 +121,19 @@ final class SessionRecordTests: XCTestCase {
         XCTAssertTrue(audio.startedBPMs.isEmpty)
     }
 
+    func test待机点击运动记录通知共享配置同步当前选择() throws {
+        let record = makeRecord(date: 1_000, bpm: 160, name: "旧节奏")
+        let storage = SessionRecordStorageSpy()
+        storage.records = [record]
+        let session = makeSession(storage: storage)
+        var changes: [SharedConfigurationLocalChange] = []
+        session.onSharedConfigurationChange = { changes.append($0) }
+
+        XCTAssertEqual(session.loadSessionRecord(id: record.id), .selected)
+
+        XCTAssertEqual(changes, [.selectRhythm(record.snapshot.rhythm)])
+    }
+
     func test播放或暂停中点击运动记录被阻止且当前节奏不变() throws {
         let record = makeRecord(date: 1_000, bpm: 160, name: "旧节奏")
         let storage = SessionRecordStorageSpy()
@@ -157,6 +174,17 @@ final class SessionRecordTests: XCTestCase {
             bpmStorage: storage,
             sessionRecordStorage: storage,
             clock: clock
+        )
+    }
+
+    private func sharedConfiguration(for rhythm: Rhythm) -> SharedConfiguration {
+        SharedConfiguration(
+            rhythms: [SharedRhythmDefinition(rhythm: rhythm, sourceID: "phone")],
+            currentSelection: SharedCurrentSelection(
+                rhythm: rhythm,
+                modifiedAt: rhythm.updatedAt,
+                sourceID: "phone"
+            )
         )
     }
 

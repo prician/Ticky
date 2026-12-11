@@ -41,14 +41,14 @@ public final class MetronomeSession {
     public private(set) var state: MetronomeSessionState = .idle
     public private(set) var error: MetronomeSessionError?
     public private(set) var activeSnapshot: RhythmSnapshot?
-    public var onLocalBPMChange: ((BPM) -> Void)?
+    public var onSharedConfigurationChange: ((SharedConfigurationLocalChange) -> Void)?
 
     private let audioPlaybackService: any AudioPlaybackService
     private let bpmStorage: any BPMStorage
     private let rhythmStorage: (any RhythmStorage)?
     private let sessionRecordStorage: (any SessionRecordStorage)?
     private let clock: any MetronomeSessionClock
-    private var pendingSyncedBPM: BPM?
+    private var pendingSharedConfiguration: SharedConfiguration?
     private var accumulatedPlaybackSeconds: TimeInterval = 0
     private var playbackStartedAt: Date?
     private var lastExecutionDurationSeconds: TimeInterval = 0
@@ -150,9 +150,9 @@ public final class MetronomeSession {
 
     public func setBPM(_ value: Int) {
         guard state == .idle, let bpm = BPM(value) else { return }
-        updateCurrentRhythmBPM(bpm)
+        guard let updatedRhythm = updateCurrentRhythmBPM(bpm) else { return }
         bpmStorage.saveBPM(bpm)
-        onLocalBPMChange?(bpm)
+        onSharedConfigurationChange?(.saveCurrentRhythm(updatedRhythm))
     }
 
     @discardableResult
@@ -166,6 +166,7 @@ public final class MetronomeSession {
         }
         savedRhythms.append(rhythm)
         rhythmStorage?.saveSavedRhythms(savedRhythms)
+        onSharedConfigurationChange?(.saveRhythm(rhythm))
         return rhythm
     }
 
@@ -194,6 +195,9 @@ public final class MetronomeSession {
         if currentRhythm.id == id {
             currentRhythm = updatedRhythm
             rhythmStorage?.saveCurrentRhythm(updatedRhythm)
+            onSharedConfigurationChange?(.saveCurrentRhythm(updatedRhythm))
+        } else {
+            onSharedConfigurationChange?(.saveRhythm(updatedRhythm))
         }
         return updatedRhythm
     }
@@ -207,8 +211,10 @@ public final class MetronomeSession {
             return false
         }
 
+        let deletedRhythm = savedRhythms[index]
         let deletingCurrentRhythm = currentRhythm.id == id
         savedRhythms.remove(at: index)
+        var fallbackRhythm: Rhythm?
         if deletingCurrentRhythm {
             let fallback: Rhythm
             if savedRhythms.isEmpty {
@@ -221,9 +227,14 @@ public final class MetronomeSession {
                 fallback = savedRhythms[min(index, savedRhythms.count - 1)]
             }
             currentRhythm = fallback
+            fallbackRhythm = fallback
             rhythmStorage?.saveCurrentRhythm(fallback)
         }
         rhythmStorage?.saveSavedRhythms(savedRhythms)
+        onSharedConfigurationChange?(.deleteRhythm(
+            deletedRhythm,
+            fallback: fallbackRhythm
+        ))
         return true
     }
 
@@ -237,6 +248,7 @@ public final class MetronomeSession {
 
         currentRhythm = rhythm
         rhythmStorage?.saveCurrentRhythm(rhythm)
+        onSharedConfigurationChange?(.selectRhythm(rhythm))
         return .selected
     }
 
@@ -249,17 +261,17 @@ public final class MetronomeSession {
 
         currentRhythm = record.snapshot.rhythm
         rhythmStorage?.saveCurrentRhythm(currentRhythm)
+        onSharedConfigurationChange?(.selectRhythm(currentRhythm))
         return .selected
     }
 
-    public func applySyncedBPM(_ bpm: BPM) {
-        bpmStorage.saveBPM(bpm)
+    public func applySharedConfiguration(_ configuration: SharedConfiguration) {
         switch state {
         case .idle:
-            updateCurrentRhythmBPM(bpm)
-            pendingSyncedBPM = nil
+            applyIdleSharedConfiguration(configuration)
+            pendingSharedConfiguration = nil
         case .playing, .paused:
-            pendingSyncedBPM = bpm
+            pendingSharedConfiguration = configuration
         }
     }
 
@@ -346,9 +358,9 @@ public final class MetronomeSession {
 
         activeSnapshot = nil
         state = .idle
-        if let pendingSyncedBPM {
-            updateCurrentRhythmBPM(pendingSyncedBPM)
-            self.pendingSyncedBPM = nil
+        if let pendingSharedConfiguration {
+            applyIdleSharedConfiguration(pendingSharedConfiguration)
+            self.pendingSharedConfiguration = nil
         }
         self.error = error
     }
@@ -365,13 +377,14 @@ public final class MetronomeSession {
         records.sorted { $0.date > $1.date }
     }
 
-    private func updateCurrentRhythmBPM(_ bpm: BPM) {
+    @discardableResult
+    private func updateCurrentRhythmBPM(_ bpm: BPM) -> Rhythm? {
         guard let updatedRhythm = currentRhythm.replacingSingleStage(
             name: currentRhythm.name,
             bpm: bpm,
             updatedAt: clock.now()
         ) else {
-            return
+            return nil
         }
         currentRhythm = updatedRhythm
         if let index = savedRhythms.firstIndex(where: { $0.id == updatedRhythm.id }) {
@@ -381,6 +394,38 @@ public final class MetronomeSession {
         }
         rhythmStorage?.saveSavedRhythms(savedRhythms)
         rhythmStorage?.saveCurrentRhythm(updatedRhythm)
+        return updatedRhythm
+    }
+
+    private func applyIdleSharedConfiguration(_ configuration: SharedConfiguration) {
+        var rhythms = configuration.visibleRhythms
+        let selectedRhythm: Rhythm?
+        if let selection = configuration.currentSelection,
+           selection.rhythm.deletedAt == nil,
+           rhythms.contains(where: { $0.id == selection.rhythm.id }) {
+            selectedRhythm = selection.rhythm
+        } else {
+            selectedRhythm = rhythms.first
+        }
+
+        let current: Rhythm
+        if let selectedRhythm {
+            current = selectedRhythm
+        } else {
+            current = Rhythm.defaultSingleStage(updatedAt: clock.now())
+            rhythms = [current]
+        }
+
+        if let index = rhythms.firstIndex(where: { $0.id == current.id }) {
+            rhythms[index] = current
+        } else {
+            rhythms.append(current)
+        }
+        savedRhythms = rhythms
+        currentRhythm = current
+        bpmStorage.saveBPM(bpm)
+        rhythmStorage?.saveSavedRhythms(savedRhythms)
+        rhythmStorage?.saveCurrentRhythm(current)
     }
 
     private func handleAudioRouteFailure() {

@@ -1,12 +1,15 @@
 import Foundation
 
-public struct UserDefaultsBPMSyncStorage: BPMStorage, BPMSyncRecordStorage, RhythmStorage {
+public struct UserDefaultsBPMSyncStorage: BPMStorage,
+    RhythmStorage,
+    SharedConfigurationStorage {
     private static let bpmKey = "ticky.bpm"
     private static let savedRhythmsKey = "ticky.rhythms"
     private static let currentRhythmKey = "ticky.rhythm.current"
     private static let modifiedAtKey = "ticky.bpm.modifiedAt"
     private static let sourceIDKey = "ticky.bpm.sourceID"
     private static let stableSourceIDKey = "ticky.sync.sourceID"
+    private static let sharedConfigurationKey = "ticky.sharedConfiguration"
 
     private let defaults: UserDefaults
 
@@ -46,11 +49,45 @@ public struct UserDefaultsBPMSyncStorage: BPMStorage, BPMSyncRecordStorage, Rhyt
         }
 
         let bpm = loadBPM().flatMap(BPM.init) ?? .defaultValue
-        guard let rhythm = Rhythm.singleStage(bpm: bpm) else {
-            return nil
-        }
+        let rhythm = Rhythm.defaultSingleStage(bpm: bpm)
         saveCurrentRhythm(rhythm)
         return rhythm
+    }
+
+    nonisolated public func loadSharedConfiguration() -> SharedConfiguration? {
+        if let data = defaults.data(forKey: Self.sharedConfigurationKey),
+           let configuration = try? JSONDecoder().decode(
+               SharedConfiguration.self,
+               from: data
+           ),
+           configuration.schemaVersion == SharedConfiguration.schemaVersion {
+            return configuration
+        }
+
+        let sourceID = Self.stableSourceID(defaults: defaults)
+        let storedRhythms = loadSavedRhythms()
+        let currentRhythm = loadCurrentRhythm() ?? Rhythm.defaultSingleStage()
+        var rhythms = storedRhythms
+        if !rhythms.contains(where: { $0.id == currentRhythm.id }) {
+            rhythms.append(currentRhythm)
+        }
+        let configuration = SharedConfiguration(
+            rhythms: rhythms.map {
+                SharedRhythmDefinition(rhythm: $0, sourceID: sourceID)
+            },
+            currentSelection: SharedCurrentSelection(
+                rhythm: currentRhythm,
+                modifiedAt: .distantPast,
+                sourceID: sourceID
+            )
+        )
+        saveSharedConfiguration(configuration)
+        return configuration
+    }
+
+    nonisolated public func saveSharedConfiguration(_ configuration: SharedConfiguration) {
+        guard let data = try? JSONEncoder().encode(configuration) else { return }
+        defaults.set(data, forKey: Self.sharedConfigurationKey)
     }
 
     nonisolated private func reconciledCurrentRhythm(_ rhythm: Rhythm) -> Rhythm {
@@ -88,39 +125,13 @@ public struct UserDefaultsBPMSyncStorage: BPMStorage, BPMSyncRecordStorage, Rhyt
         }
     }
 
-    nonisolated public func loadRecord() -> BPMSyncRecord? {
-        if let modifiedAt = defaults.object(forKey: Self.modifiedAtKey) as? Date,
-           let sourceID = defaults.string(forKey: Self.sourceIDKey),
-           !sourceID.isEmpty {
-            return BPMSyncRecord(applicationContext: [
-                "bpm": defaults.integer(forKey: Self.bpmKey),
-                "modifiedAt": modifiedAt,
-                "sourceID": sourceID,
-            ])
-        }
-
-        guard let value = loadBPM(), let bpm = BPM(value) else {
-            return nil
-        }
-        return BPMSyncRecord(
-            bpm: bpm,
-            modifiedAt: .distantPast,
-            sourceID: Self.stableSourceID(defaults: defaults)
-        )
-    }
-
-    nonisolated public func saveRecord(_ record: BPMSyncRecord) {
-        defaults.set(record.bpm.value, forKey: Self.bpmKey)
-        defaults.set(record.modifiedAt, forKey: Self.modifiedAtKey)
-        defaults.set(record.sourceID, forKey: Self.sourceIDKey)
-    }
-
     nonisolated public func reset() {
         defaults.removeObject(forKey: Self.bpmKey)
         defaults.removeObject(forKey: Self.savedRhythmsKey)
         defaults.removeObject(forKey: Self.currentRhythmKey)
         defaults.removeObject(forKey: Self.modifiedAtKey)
         defaults.removeObject(forKey: Self.sourceIDKey)
+        defaults.removeObject(forKey: Self.sharedConfigurationKey)
     }
 
     public static func stableSourceID(defaults: UserDefaults) -> String {
