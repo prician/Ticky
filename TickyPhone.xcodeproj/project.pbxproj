@@ -138,6 +138,7 @@
 				FE13B5F3C22A03CE73D33A15 /* Products */,
 				A8DEDEF5D3B660A2A1E879A6 /* Frameworks */,
 				F60000000000000000000001 /* TickyWatch.xcodeproj */,
+				F60000000000000000000008 /* Products */,
 				8E19B2BE85FC9BBC5A9CD108 /* Phone */,
 				A1B2C3D4E5F60718293A4B5E /* App */,
 				75A4F1842E32951094948A3C /* PhoneUITests */,
@@ -149,6 +150,13 @@
 			children = (
 				172FB805CEB3F07DC25A9D6F /* TickyPhone.app */,
 				6251DB65029859DB026EB051 /* TickyPhoneUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		F60000000000000000000008 /* Products */ = {
+			isa = PBXGroup;
+			children = (
 				F60000000000000000000004 /* Ticky.app */,
 			);
 			name = Products;
@@ -222,7 +230,7 @@
 			productRefGroup = FE13B5F3C22A03CE73D33A15 /* Products */;
 			projectReferences = (
 				{
-					ProductGroup = FE13B5F3C22A03CE73D33A15 /* Products */;
+					ProductGroup = F60000000000000000000008 /* Products */;
 					ProjectRef = F60000000000000000000001 /* TickyWatch.xcodeproj */;
 				},
 			);
