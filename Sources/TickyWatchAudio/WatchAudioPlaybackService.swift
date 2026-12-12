@@ -7,6 +7,7 @@ import TickyAudio
 @MainActor
 public final class WatchAudioPlaybackService: AudioPlaybackService {
     public var onAudioRouteFailure: (() -> Void)?
+    public private(set) var lastFailureDiagnostic: String?
 
     private var engine: AVAudioEngine?
     private var player: AVAudioPlayerNode?
@@ -28,6 +29,7 @@ public final class WatchAudioPlaybackService: AudioPlaybackService {
     public func start(bpm: BPM, accentPattern: AccentPattern) throws {
         guard !isPlaying else { return }
 
+        lastFailureDiagnostic = nil
         let session = AVAudioSession.sharedInstance()
         let engine = AVAudioEngine()
         let player = AVAudioPlayerNode()
@@ -35,15 +37,19 @@ public final class WatchAudioPlaybackService: AudioPlaybackService {
         self.engine = engine
         self.player = player
 
+        var failureStage = "prepare"
         do {
+            failureStage = "setCategory"
             try session.setCategory(
                 .playback,
                 mode: .default,
                 policy: AudioSessionConfiguration.watchMetronomeRoutePolicy.avRouteSharingPolicy,
                 options: []
             )
+            failureStage = "setActive"
             try session.setActive(true)
 
+            failureStage = "readFormat"
             let sampleRate = session.sampleRate
             guard sampleRate > 0,
                   let format = AVAudioFormat(
@@ -52,6 +58,7 @@ public final class WatchAudioPlaybackService: AudioPlaybackService {
                   ) else {
                 throw AudioPlaybackError.invalidAudioFormat
             }
+            failureStage = "buildTickBuffer"
             let now = Date()
             let schedule = BeatAccentSchedule(
                 bpm: bpm,
@@ -67,11 +74,14 @@ public final class WatchAudioPlaybackService: AudioPlaybackService {
                 format: format
             )
 
+            failureStage = "configureEngine"
             engine.attach(player)
             engine.connect(player, to: engine.mainMixerNode, format: format)
             engine.prepare()
+            failureStage = "startEngine"
             try engine.start()
 
+            failureStage = "scheduleBuffer"
             player.scheduleBuffer(
                 buffer,
                 at: AVAudioTime(sampleTime: 0, atRate: sampleRate),
@@ -79,6 +89,7 @@ public final class WatchAudioPlaybackService: AudioPlaybackService {
             )
             player.play()
 
+            failureStage = "verifyPlayback"
             guard engine.isRunning,
                   player.isPlaying else {
                 throw AudioPlaybackServiceError.playbackFailed
@@ -93,6 +104,10 @@ public final class WatchAudioPlaybackService: AudioPlaybackService {
             isPlaying = true
             observeAudioRouteChanges(engine: engine, session: session)
         } catch {
+            lastFailureDiagnostic = Self.describeFailure(
+                error,
+                stage: failureStage
+            )
             tearDownAudio(deactivateSession: true)
             if let playbackError = error as? AudioPlaybackServiceError {
                 throw playbackError
@@ -272,8 +287,25 @@ public final class WatchAudioPlaybackService: AudioPlaybackService {
     private func failAudioRoute() {
         guard isPlaying else { return }
 
+        lastFailureDiagnostic = Self.describeRouteFailure(
+            engineIsRunning: engine?.isRunning ?? false,
+            outputCount: audioSession?.currentRoute.outputs.count ?? 0
+        )
         tearDownAudio(deactivateSession: true)
         onAudioRouteFailure?()
+    }
+
+    private static func describeFailure(_ error: Error, stage: String) -> String {
+        let nsError = error as NSError
+        let codeHex = String(format: "0x%08X", nsError.code)
+        return "\(stage) | \(nsError.domain) \(nsError.code) \(codeHex) | \(nsError.localizedDescription)"
+    }
+
+    private static func describeRouteFailure(
+        engineIsRunning: Bool,
+        outputCount: Int
+    ) -> String {
+        "routeChange: engineRunning=\(engineIsRunning), outputs=\(outputCount)"
     }
 
     private func tearDownAudio(deactivateSession: Bool) {

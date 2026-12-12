@@ -4,6 +4,7 @@ import Observation
 @MainActor
 public protocol AudioPlaybackService: AnyObject {
     var onAudioRouteFailure: (() -> Void)? { get set }
+    var lastFailureDiagnostic: String? { get }
     func start(bpm: BPM) throws
     func start(bpm: BPM, accentPattern: AccentPattern) throws
     func changeBPM(to bpm: BPM) throws
@@ -18,6 +19,8 @@ public protocol AudioPlaybackService: AnyObject {
 }
 
 public extension AudioPlaybackService {
+    var lastFailureDiagnostic: String? { nil }
+
     func start(bpm: BPM, accentPattern: AccentPattern) throws {
         try start(bpm: bpm)
     }
@@ -69,6 +72,7 @@ public final class MetronomeSession {
     public private(set) var sessionRecords: [SessionRecord]
     public private(set) var state: MetronomeSessionState = .idle
     public private(set) var error: MetronomeSessionError?
+    public private(set) var audioPlaybackFailureDiagnostic: String?
     public private(set) var activeSnapshot: RhythmSnapshot?
     public var onSharedConfigurationChange: ((SharedConfigurationLocalChange) -> Void)?
     public var onSessionRecordCreated: ((SessionRecord) -> Void)?
@@ -515,6 +519,7 @@ public final class MetronomeSession {
         guard state == .idle, error != nil else { return }
 
         error = nil
+        audioPlaybackFailureDiagnostic = nil
     }
 
     public func pause() throws {
@@ -618,6 +623,7 @@ public final class MetronomeSession {
             playbackStartedAt = clock.now()
             state = .playing
             error = nil
+            audioPlaybackFailureDiagnostic = nil
         } catch {
             activeSnapshot = nil
             liveSessionBPM = nil
@@ -632,6 +638,7 @@ public final class MetronomeSession {
             } else {
                 self.error = .audioPlaybackFailed
             }
+            audioPlaybackFailureDiagnostic = audioPlaybackService.lastFailureDiagnostic
         }
     }
 
@@ -760,6 +767,7 @@ public final class MetronomeSession {
         guard state != .idle else { return }
 
         try? audioPlaybackService.stop()
+        audioPlaybackFailureDiagnostic = audioPlaybackService.lastFailureDiagnostic
         finishSession(error: .audioRouteUnavailable, completesRecord: false)
     }
 }

@@ -284,6 +284,17 @@ struct MetronomeView: View {
                         : "audioPlaybackError"
                 )
 
+            if error == .audioPlaybackFailed,
+               let diagnostic = session.audioPlaybackFailureDiagnostic {
+                Text(diagnostic)
+                    .font(.system(size: adapt(9), design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(5)
+                    .minimumScaleFactor(0.55)
+                    .accessibilityIdentifier("audioPlaybackDiagnostic")
+            }
+
             Spacer(minLength: 0)
 
             capsuleButton(

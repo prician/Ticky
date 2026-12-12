@@ -253,6 +253,29 @@ final class MetronomeSessionTests: XCTestCase {
         XCTAssertEqual(session.error, .audioPlaybackFailed)
     }
 
+    func test音频启动失败保存底层诊断并在重试成功后清除() {
+        let audio = AudioPlaybackServiceSpy()
+        audio.startError = AudioPlaybackErrorStub.startFailed
+        audio.startFailureDiagnostic = "setActive: NSError -50"
+        let session = MetronomeSession(
+            audioPlaybackService: audio,
+            bpmStorage: BPMStorageSpy()
+        )
+
+        session.start()
+
+        XCTAssertEqual(
+            session.audioPlaybackFailureDiagnostic,
+            "setActive: NSError -50"
+        )
+
+        audio.startError = nil
+        audio.startFailureDiagnostic = nil
+        session.retry()
+
+        XCTAssertNil(session.audioPlaybackFailureDiagnostic)
+    }
+
     func test音频播放失败后重试成功会清除错误并进入播放() {
         let audio = AudioPlaybackServiceSpy()
         audio.startError = AudioPlaybackErrorStub.startFailed
@@ -727,6 +750,7 @@ private enum AudioPlaybackErrorStub: Error {
 
 private final class AudioPlaybackServiceSpy: AudioPlaybackService {
     var onAudioRouteFailure: (() -> Void)?
+    var startFailureDiagnostic: String?
     private(set) var startedBPMs: [BPM] = []
     private(set) var changedBPMs: [BPM] = []
     private(set) var commandLog: [String] = []
@@ -738,6 +762,10 @@ private final class AudioPlaybackServiceSpy: AudioPlaybackService {
     var resumeError: Error?
     var stopError: Error?
     var resumeTriggersAudioRouteFailure = false
+
+    var lastFailureDiagnostic: String? {
+        startFailureDiagnostic
+    }
 
     func start(bpm: BPM) throws {
         startedBPMs.append(bpm)
