@@ -32,6 +32,7 @@ struct MetronomeView: View {
                 }
             }
         }
+        .focusable()
         .digitalCrownRotation(
             crownBPM,
             from: Double(BPM.minimum),
@@ -283,6 +284,17 @@ struct MetronomeView: View {
                         ? "audioRouteError"
                         : "audioPlaybackError"
                 )
+
+            if error == .audioPlaybackFailed,
+               let diagnostic = session.audioPlaybackFailureDiagnostic {
+                Text(diagnostic)
+                    .font(.system(size: adapt(9), design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(5)
+                    .minimumScaleFactor(0.55)
+                    .accessibilityIdentifier("audioPlaybackDiagnostic")
+            }
 
             Spacer(minLength: 0)
 

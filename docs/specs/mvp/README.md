@@ -8,10 +8,10 @@
 
 | 顺序 | 标题 | 依赖 | 可演示交付 | 测试重点 |
 | --- | --- | --- | --- | --- |
-| 01 | [Watch 开始固定 180 BPM，熄屏后继续播放](01-watch-fixed-bpm-background-playback.md) | 无 | Watch 点击开始后以 180 BPM 播放，垂腕熄屏仍持续 | 节拍会话启动成功/失败；SE 2 + 蓝牙耳机真机 10 分钟 |
+| 01 | [Watch 开始固定 180 BPM，熄屏后继续播放](01-watch-fixed-bpm-background-playback.md) | 无 | Watch 点击开始后以 180 BPM 播放，垂腕熄屏仍持续 | 节拍会话启动成功/失败；SE 2 内置扬声器与耳机真机 10 分钟 |
 | 02 | [Watch 调整并记住 BPM](02-watch-custom-bpm-persistence.md) | 01 | Digital Crown 调整 80–240，重启保留，实际节拍速度改变 | BPM 边界、步长、持久化、UI/保存/音频值一致 |
 | 03 | [Watch 暂停、继续和结束](03-watch-session-controls.md) | 01、02 | 完整节拍会话控制与最终并排按钮 | 状态机、无补拍/重叠、结束确认、BPM 保持 |
-| 04 | [Watch 自动使用耳机或扬声器，无耳机可恢复](04-watch-audio-routing-recovery.md) | 01，集成时验证 02、03 | 系统自动路由；SE 2 无耳机可提示、重试、返回 | A/B 类真机矩阵、路由失败不伪报播放、恢复不重复启动 |
+| 04 | [Watch 自动使用耳机或扬声器，真实失败可恢复](04-watch-audio-routing-recovery.md) | 01，集成时验证 02、03 | 系统自动路由；真实失败可提示、重试、返回 | 扬声器/耳机真机路由、失败不伪报播放、恢复不重复启动 |
 | 05 | [iPhone 设置并记住 BPM，但不播放](05-iphone-bpm-settings-audio-stub.md) | 02 | iPhone 单页调节并自动保存 BPM，无播放控制 | 共享校验、加减/滑杆一致、最终值持久化、音频占位不可播放 |
 | 06 | [iPhone 与 Watch 双向同步最新 BPM](06-bidirectional-bpm-sync.md) | 02、05 | 任一端修改自动同步，后写覆盖，离线重连后收敛 | 同步核心乱序/冲突/幂等；双真机双向、离线与会话隔离 |
 
@@ -40,10 +40,9 @@
 
 以下清单属于整个 MVP 的集成验收，不另立功能分片：
 
-- A 类 Watch，无蓝牙耳机：180 BPM 内置扬声器垂腕熄屏稳定播放至少 10 分钟。
-- A 类 Watch，连接蓝牙耳机：180 BPM 耳机垂腕熄屏稳定播放至少 10 分钟。
-- B 类 Watch（用户 SE 2），连接蓝牙耳机：180 BPM 垂腕熄屏稳定播放至少 10 分钟。
-- B 类 Watch 无耳机：不伪报播放，显示「请连接耳机」，连接后可重试，返回保留 BPM。
+- Watch 无蓝牙耳机：180 BPM 内置扬声器垂腕熄屏稳定播放至少 10 分钟。
+- Watch 连接蓝牙耳机：180 BPM 耳机垂腕熄屏稳定播放至少 10 分钟。
+- 真实音频失败：不伪报播放，显示「无法播放节拍」与底层诊断详情，恢复后可重试，返回保留 BPM。
 - Watch 完成 `idle → playing → paused → playing → idle`，无补拍、重叠或 BPM 意外变化。
 - Watch 无 iPhone 时可独立设置、保存、开始和控制节拍会话。
 - iPhone → Watch、Watch → iPhone 均最终同步；快速修改后写覆盖，离线重连后收敛。
