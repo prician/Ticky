@@ -227,6 +227,11 @@ public final class MetronomeSession {
         }
     }
 
+    public func setBPMFromDigitalCrown(_ value: Int) {
+        guard state == .idle, error == nil else { return }
+        setBPM(value)
+    }
+
     public func setBPM(_ value: Int) {
         guard let bpm = BPM(value) else { return }
         guard state == .idle else {
