@@ -78,7 +78,7 @@ final class RhythmTests: XCTestCase {
         let migratedRhythm = try XCTUnwrap(storage.loadCurrentRhythm())
         XCTAssertEqual(migratedRhythm.stages.count, 1)
         XCTAssertEqual(migratedRhythm.stages.first?.bpm, BPM(190)!)
-        XCTAssertEqual(migratedRhythm.displayName, "190 BPM")
+        XCTAssertEqual(migratedRhythm.displayName, "190 spm")
 
         let reloadedRhythm = try XCTUnwrap(storage.loadCurrentRhythm())
         XCTAssertEqual(reloadedRhythm.id, migratedRhythm.id)
@@ -101,7 +101,7 @@ final class RhythmTests: XCTestCase {
 
             XCTAssertEqual(rhythm.stages.count, 1)
             XCTAssertEqual(rhythm.stages.first?.bpm, BPM.defaultValue)
-            XCTAssertEqual(rhythm.displayName, "180 BPM")
+            XCTAssertEqual(rhythm.displayName, "180 spm")
         }
     }
 
@@ -119,9 +119,32 @@ final class RhythmTests: XCTestCase {
         XCTAssertEqual(storage.loadBPM(), 205)
     }
 
-    func test单段节奏无自定义名称时回退显示BPM() throws {
+    func test单段节奏无自定义名称时回退显示spm() throws {
         let rhythm = try XCTUnwrap(Rhythm.singleStage(bpm: BPM(180)!, name: "   "))
 
-        XCTAssertEqual(rhythm.displayName, "180 BPM")
+        XCTAssertEqual(rhythm.displayName, "180 spm")
+    }
+    func test新建节奏默认固定重轻且旧none数据仍可解码() throws {
+        let single = Rhythm.defaultSingleStage()
+        let stage = try XCTUnwrap(
+            RhythmStage(name: "跑步", durationSeconds: 60, bpm: BPM(180)!)
+        )
+        let multi = try XCTUnwrap(Rhythm.multiStage(name: "多段", stages: [stage]))
+        let legacyData = try XCTUnwrap("""
+        {
+          "id": "00000000-0000-0000-0000-000000000006",
+          "name": "旧节奏",
+          "durationSeconds": 60,
+          "bpm": { "value": 180 },
+          "accentPattern": "none"
+        }
+        """.data(using: .utf8))
+
+        XCTAssertEqual(single.stages.first?.accentPattern, .heavyLight)
+        XCTAssertEqual(multi.stages.first?.accentPattern, .heavyLight)
+        XCTAssertEqual(
+            try JSONDecoder().decode(RhythmStage.self, from: legacyData).accentPattern,
+            .none
+        )
     }
 }

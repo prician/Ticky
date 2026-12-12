@@ -153,7 +153,30 @@ final class AccentPatternTests: XCTestCase {
         XCTAssertTrue(sharedChanges.isEmpty)
     }
 
-    func test下一阶段按自己的重轻音重新从重拍起拍() throws {
+    func test旧关闭重轻音单段节奏开始时规范为重轻拍() throws {
+        let rhythm = try XCTUnwrap(
+            Rhythm.singleStage(
+                bpm: BPM(180)!,
+                name: "旧单段",
+                accentPattern: .none
+            )
+        )
+        let storage = AccentStorageSpy(savedRhythms: [rhythm], currentRhythm: rhythm)
+        let audio = AccentAudioPlaybackSpy()
+        let session = makeSession(storage: storage, audio: audio)
+
+        session.start()
+
+        XCTAssertEqual(session.accentPattern, .heavyLight)
+        XCTAssertEqual(session.activeSnapshot?.rhythm.stages.map(\.accentPattern), [.heavyLight])
+        XCTAssertEqual(
+            audio.startRequests,
+            [AccentAudioRequest(bpm: BPM(180)!, accentPattern: .heavyLight)]
+        )
+        XCTAssertEqual(session.currentRhythm, rhythm)
+    }
+
+    func test旧关闭重轻音多段节奏开始及后续阶段都规范为重轻拍() throws {
         let stages = [
             try XCTUnwrap(
                 RhythmStage(
@@ -168,24 +191,26 @@ final class AccentPatternTests: XCTestCase {
                     name: "跑步",
                     durationSeconds: 2,
                     bpm: BPM(180)!,
-                    accentPattern: .heavyLight
+                    accentPattern: .none
                 )
             ),
         ]
-        let rhythm = try XCTUnwrap(Rhythm.multiStage(name: "两段跑", stages: stages))
+        let rhythm = try XCTUnwrap(Rhythm.multiStage(name: "旧两段", stages: stages))
         let storage = AccentStorageSpy(savedRhythms: [rhythm], currentRhythm: rhythm)
         let audio = AccentAudioPlaybackSpy()
         let clock = AccentClock(date: Date(timeIntervalSince1970: 1_000))
         let session = makeSession(storage: storage, audio: audio, clock: clock)
-        let savedRhythm = session.currentRhythm
-        var sharedChanges: [SharedConfigurationLocalChange] = []
-        session.onSharedConfigurationChange = { sharedChanges.append($0) }
 
         session.start()
-        XCTAssertEqual(session.accentPattern, .none)
+
+        XCTAssertEqual(session.accentPattern, .heavyLight)
+        XCTAssertEqual(
+            session.activeSnapshot?.rhythm.stages.map(\.accentPattern),
+            [.heavyLight, .heavyLight]
+        )
         XCTAssertEqual(
             audio.startRequests,
-            [AccentAudioRequest(bpm: BPM(160)!, accentPattern: .none)]
+            [AccentAudioRequest(bpm: BPM(160)!, accentPattern: .heavyLight)]
         )
 
         clock.advance(by: 2)
@@ -203,8 +228,7 @@ final class AccentPatternTests: XCTestCase {
                 )
             ]
         )
-        XCTAssertEqual(session.currentRhythm, savedRhythm)
-        XCTAssertTrue(sharedChanges.isEmpty)
+        XCTAssertEqual(session.currentRhythm, rhythm)
     }
 
     private func makeSession(

@@ -278,7 +278,7 @@ public final class MetronomeSession {
     public func createSingleStageRhythm(
         name: String?,
         bpm: BPM,
-        accentPattern: AccentPattern = .none
+        accentPattern: AccentPattern = .heavyLight
     ) -> Rhythm? {
         guard let rhythm = Rhythm.singleStage(
             bpm: bpm,
@@ -575,11 +575,26 @@ public final class MetronomeSession {
     private func startPlayback() {
         guard state == .idle else { return }
 
-        let snapshot = RhythmSnapshot(rhythm: currentRhythm, capturedAt: clock.now())
+        let playbackRhythm = Rhythm(
+            id: currentRhythm.id,
+            name: currentRhythm.name,
+            stages: currentRhythm.stages.map { stage in
+                RhythmStage(
+                    id: stage.id,
+                    name: stage.name,
+                    durationSeconds: stage.durationSeconds,
+                    bpm: stage.bpm,
+                    accentPattern: .heavyLight
+                )!
+            },
+            updatedAt: currentRhythm.updatedAt,
+            deletedAt: currentRhythm.deletedAt
+        )!
+        let snapshot = RhythmSnapshot(rhythm: playbackRhythm, capturedAt: clock.now())
         do {
             try audioPlaybackService.start(
                 bpm: bpm,
-                accentPattern: currentRhythm.stages.first?.accentPattern ?? .none
+                accentPattern: .heavyLight
             )
             activeSnapshot = snapshot
             liveSessionBPM = bpm

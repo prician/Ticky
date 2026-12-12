@@ -3,11 +3,16 @@ import XCTest
 
 @MainActor
 final class TickyPhoneUITests: XCTestCase {
-    func test00首次启动显示默认180BPM() {
+    func test00首次启动显示默认180spm且不显示品牌和同步状态() {
         // 每个 UI 测试通过启动参数清除持久化状态，保证首次展示独立可重复。
         let app = launchApp()
 
         XCTAssertEqual(app.staticTexts["bpmValue"].label, "180")
+        XCTAssertEqual(app.staticTexts["cadenceUnit"].label, "spm")
+        XCTAssertEqual(app.staticTexts["currentRhythmTitle"].label, "180 spm")
+        XCTAssertFalse(app.staticTexts["tickyTitle"].exists)
+        XCTAssertFalse(app.staticTexts["syncStatus"].exists)
+        XCTAssertFalse(app.segmentedControls["accentPatternPicker"].exists)
     }
 
     func test加减按钮每次调整1BPM() throws {
@@ -100,14 +105,7 @@ final class TickyPhoneUITests: XCTestCase {
         let app = launchApp()
 
         XCTAssertFalse(app.staticTexts["watchPrompt"].exists)
-        let syncStatus = app.staticTexts["syncStatus"]
-        XCTAssertTrue(syncStatus.waitForExistence(timeout: 3))
-        XCTAssertTrue(
-            ["等待同步", "暂无法同步", "已更新"].contains(syncStatus.label),
-            "同步状态必须反映真实状态，实际为 \(syncStatus.label)"
-        )
-        XCTAssertFalse(app.staticTexts["已同步"].exists)
-        XCTAssertFalse(syncStatus.label.contains("对方已接收"))
+        XCTAssertFalse(app.staticTexts["syncStatus"].exists)
         XCTAssertFalse(app.buttons["保存"].exists)
 
         app.buttons["startButton"].tap()
@@ -124,9 +122,9 @@ final class TickyPhoneUITests: XCTestCase {
         let app = launchApp()
         app.tabBars.buttons["节奏"].tap()
 
-        let defaultRow = app.buttons["rhythmRow_180 BPM"]
+        let defaultRow = app.buttons["rhythmRow_180 spm"]
         XCTAssertTrue(defaultRow.waitForExistence(timeout: 3))
-        XCTAssertTrue(app.staticTexts["单段节奏 · 180 BPM"].exists)
+        XCTAssertTrue(app.staticTexts["单段节奏 · 180 spm"].exists)
 
         let addButton = app.buttons["addRhythmButton"]
         XCTAssertTrue(addButton.waitForExistence(timeout: 3))
@@ -145,7 +143,7 @@ final class TickyPhoneUITests: XCTestCase {
 
         let createdRow = app.buttons["rhythmRow_轻松跑"]
         XCTAssertTrue(createdRow.waitForExistence(timeout: 3))
-        XCTAssertTrue(app.staticTexts["单段节奏 · 181 BPM"].exists)
+        XCTAssertTrue(app.staticTexts["单段节奏 · 181 spm"].exists)
 
         createdRow.tap()
         XCTAssertTrue(app.staticTexts["rhythmToast"].waitForExistence(timeout: 3))
@@ -169,7 +167,7 @@ final class TickyPhoneUITests: XCTestCase {
         XCTAssertTrue(editIncrease.waitForExistence(timeout: 3))
         editIncrease.tap()
         app.buttons["saveRhythmButton"].tap()
-        XCTAssertTrue(app.staticTexts["单段节奏 · 182 BPM"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["单段节奏 · 182 spm"].waitForExistence(timeout: 3))
 
         let editedRow = app.buttons["rhythmRow_轻松跑"]
         XCTAssertTrue(editedRow.waitForExistence(timeout: 3))
@@ -180,7 +178,7 @@ final class TickyPhoneUITests: XCTestCase {
         deleteAction.tap()
 
         app.tabBars.buttons["节拍"].tap()
-        XCTAssertEqual(app.staticTexts["currentRhythmTitle"].label, "180 BPM")
+        XCTAssertEqual(app.staticTexts["currentRhythmTitle"].label, "180 spm")
         XCTAssertEqual(app.staticTexts["bpmValue"].label, "180")
         XCTAssertTrue(app.buttons["startButton"].waitForExistence(timeout: 3))
     }
@@ -433,7 +431,7 @@ final class TickyPhoneUITests: XCTestCase {
         XCTAssertFalse(app.buttons["rhythmRow_超慢跑"].waitForExistence(timeout: 1))
 
         app.tabBars.buttons["节拍"].tap()
-        XCTAssertEqual(app.staticTexts["currentRhythmTitle"].label, "180 BPM")
+        XCTAssertEqual(app.staticTexts["currentRhythmTitle"].label, "180 spm")
         XCTAssertTrue(app.buttons["startButton"].waitForExistence(timeout: 3))
         XCTAssertFalse(app.buttons["pauseButton"].exists)
     }
@@ -466,13 +464,7 @@ final class TickyPhoneUITests: XCTestCase {
         XCTAssertEqual(stageBPM.value as? String, "170")
         replaceText(stageBPM, with: "165")
 
-        let accentPicker = app.segmentedControls["stageAccentPatternPicker_0"]
-        scrollToHittable(accentPicker, in: app, swipingUp: true)
-        XCTAssertTrue(accentPicker.buttons["关闭"].isSelected)
-        XCTAssertFalse(accentPicker.buttons["重-轻"].isSelected)
-        accentPicker.buttons["重-轻"].tap()
-        XCTAssertFalse(accentPicker.buttons["关闭"].isSelected)
-        XCTAssertTrue(accentPicker.buttons["重-轻"].isSelected)
+        XCTAssertFalse(app.segmentedControls["stageAccentPatternPicker_0"].exists)
 
         app.buttons["saveRhythmButton"].tap()
         let row = app.buttons["rhythmRow_轻松跑模板"]
@@ -558,11 +550,28 @@ final class TickyPhoneUITests: XCTestCase {
         let timerPicker = app.buttons["sessionTimerPicker"]
         XCTAssertTrue(timerPicker.waitForExistence(timeout: 3))
         XCTAssertTrue(timerPicker.label.contains("关闭") || timerPicker.label.contains("计时"))
-        timerPicker.tap()
 
-        let fiveMinuteTimer = app.buttons["sessionTimerOption5"]
-        XCTAssertTrue(fiveMinuteTimer.waitForExistence(timeout: 3))
-        fiveMinuteTimer.tap()
+        let offShortcut = app.buttons["sessionTimerShortcutOff"]
+        XCTAssertTrue(offShortcut.waitForExistence(timeout: 3))
+        for minutes in [15, 20, 30] {
+            let shortcut = app.buttons["sessionTimerShortcut\(minutes)"]
+            XCTAssertTrue(shortcut.exists)
+            shortcut.tap()
+            XCTAssertTrue(timerPicker.label.contains("\(minutes) 分钟"))
+        }
+        XCTAssertLessThan(offShortcut.frame.maxY, timerPicker.frame.minY)
+        offShortcut.tap()
+        XCTAssertTrue(timerPicker.label.contains("关闭"))
+
+        timerPicker.tap()
+        for minutes in [5, 10, 15, 20, 30] {
+            let preset = app.buttons["sessionTimerOption\(minutes)"]
+            XCTAssertTrue(preset.waitForExistence(timeout: 3))
+        }
+        XCTAssertTrue(app.buttons["sessionTimerOptionOff"].exists)
+        XCTAssertTrue(app.steppers["sessionTimerCustomMinutes"].exists)
+        XCTAssertTrue(app.buttons["sessionTimerCustomApplyButton"].exists)
+        app.buttons["sessionTimerOption5"].tap()
         XCTAssertTrue(timerPicker.label.contains("5 分钟"))
 
         app.tabBars.buttons["节奏"].tap()

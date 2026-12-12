@@ -104,7 +104,7 @@ public struct RhythmStage: Identifiable, Equatable, Codable, Sendable {
         name: String = "",
         durationSeconds: Int,
         bpm: BPM,
-        accentPattern: AccentPattern = .none
+        accentPattern: AccentPattern = .heavyLight
     ) {
         guard durationSeconds > 0 else { return nil }
         self.id = id
@@ -219,7 +219,7 @@ public struct Rhythm: Identifiable, Equatable, Codable, Sendable {
     public static func singleStage(
         bpm: BPM,
         name: String? = nil,
-        accentPattern: AccentPattern = .none,
+        accentPattern: AccentPattern = .heavyLight,
         id: UUID = UUID(),
         updatedAt: Date = Date()
     ) -> Rhythm? {
@@ -285,7 +285,7 @@ public struct Rhythm: Identifiable, Equatable, Codable, Sendable {
             return name
         }
         if let bpm = singleStageBPM {
-            return "\(bpm.value) BPM"
+            return "\(bpm.value) spm"
         }
         return "节奏"
     }
@@ -296,7 +296,7 @@ public struct Rhythm: Identifiable, Equatable, Codable, Sendable {
 
     public var summary: String {
         if let bpm = singleStageBPM {
-            return "\(typeDisplayName) · \(bpm.value) BPM"
+            return "\(typeDisplayName) · \(bpm.value) spm"
         }
 
         let totalSeconds = stages.reduce(0) { $0 + $1.durationSeconds }

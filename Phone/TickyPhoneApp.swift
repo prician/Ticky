@@ -57,7 +57,7 @@ struct TickyPhoneApp: App {
 
     var body: some Scene {
         WindowGroup {
-            PhoneTabShell(session: session, syncStatus: syncCore.status)
+            PhoneTabShell(session: session)
                 .task {
                     syncTransport.activate()
                 }
@@ -71,11 +71,10 @@ struct TickyPhoneApp: App {
 
 private struct PhoneTabShell: View {
     let session: MetronomeSession
-    let syncStatus: SharedConfigurationSyncStatus
 
     var body: some View {
         TabView {
-            PhoneMetronomeTab(session: session, syncStatus: syncStatus)
+            PhoneMetronomeTab(session: session)
                 .tabItem {
                     Label("节拍", systemImage: "metronome")
                 }
@@ -96,7 +95,6 @@ private struct PhoneTabShell: View {
 
 private struct PhoneMetronomeTab: View {
     let session: MetronomeSession
-    let syncStatus: SharedConfigurationSyncStatus
     @State private var showingSessionTimer = false
 
     var body: some View {
@@ -129,24 +127,6 @@ private struct PhoneMetronomeTab: View {
 
     private func metronomeView(adapt: AdaptiveLayout) -> some View {
         VStack(spacing: adapt(20)) {
-            VStack(spacing: adapt(8)) {
-                Text("Ticky")
-                    .font(.system(size: adapt(20), weight: .semibold, design: .rounded))
-                    .foregroundStyle(Theme.phoneText)
-                    .accessibilityIdentifier("tickyTitle")
-
-                HStack(spacing: adapt(6)) {
-                    Circle()
-                        .fill(syncStatusColor)
-                        .frame(width: adapt(7), height: adapt(7))
-
-                    Text(syncStatusTitle)
-                        .font(.system(size: adapt(12), weight: .medium, design: .rounded))
-                        .foregroundStyle(Theme.phoneText.opacity(0.58))
-                        .accessibilityIdentifier("syncStatus")
-                }
-            }
-
             VStack(spacing: adapt(4)) {
                 Text("当前节奏")
                     .font(.system(size: adapt(12), weight: .medium, design: .rounded))
@@ -165,7 +145,8 @@ private struct PhoneMetronomeTab: View {
                     .minimumScaleFactor(0.75)
                     .accessibilityIdentifier("bpmValue")
 
-                Text("BPM")
+                Text("spm")
+                    .accessibilityIdentifier("cadenceUnit")
                     .font(.system(size: adapt(12), weight: .semibold, design: .rounded))
                     .foregroundStyle(Theme.phoneText.opacity(0.55))
             }
@@ -173,7 +154,7 @@ private struct PhoneMetronomeTab: View {
             HStack(spacing: adapt(36)) {
                 adjustmentButton(
                     systemName: "minus",
-                    label: "减少 BPM",
+                    label: "减少 spm",
                     identifier: "bpmDecreaseButton",
                     adapt: adapt,
                     action: { session.setBPM(session.bpm.value - 1) }
@@ -181,7 +162,7 @@ private struct PhoneMetronomeTab: View {
 
                 adjustmentButton(
                     systemName: "plus",
-                    label: "增加 BPM",
+                    label: "增加 spm",
                     identifier: "bpmIncreaseButton",
                     adapt: adapt,
                     action: { session.setBPM(session.bpm.value + 1) }
@@ -199,26 +180,33 @@ private struct PhoneMetronomeTab: View {
                 step: 1
             )
             .tint(Theme.accent)
-            .accessibilityLabel("BPM")
+            .accessibilityLabel("spm")
             .accessibilityIdentifier("bpmSlider")
             .disabled(session.state != .idle)
             .opacity(session.state == .idle ? 1 : 0.45)
             .padding(.horizontal, adapt(12))
 
             if session.state == .idle, session.currentRhythm.isSingleStage {
-                Picker(
-                    "重轻音",
-                    selection: Binding(
-                        get: { session.accentPattern },
-                        set: { session.setAccentPattern($0) }
-                    )
-                ) {
-                    Text("关").tag(AccentPattern.none)
-                    Text("重-轻").tag(AccentPattern.heavyLight)
+                let shortcuts: [(String, SingleStageSessionTimer)] = [
+                    ("关", .off),
+                    ("15", .minutes(15)),
+                    ("20", .minutes(20)),
+                    ("30", .minutes(30)),
+                ]
+                HStack(spacing: adapt(10)) {
+                    ForEach(shortcuts, id: \.0) { title, timer in
+                        Button(title) {
+                            session.setSingleStageTimer(timer)
+                        }
+                        .buttonStyle(.bordered)
+                        .buttonBorderShape(.capsule)
+                        .accessibilityIdentifier(
+                            timer == .off
+                                ? "sessionTimerShortcutOff"
+                                : "sessionTimerShortcut\(timer.minutes ?? 0)"
+                        )
+                    }
                 }
-                .pickerStyle(.segmented)
-                .accessibilityIdentifier("accentPatternPicker")
-                .padding(.horizontal, adapt(12))
 
                 Button {
                     showingSessionTimer = true
@@ -423,25 +411,9 @@ private struct PhoneMetronomeTab: View {
         )
     }
 
-    private var syncStatusTitle: String {
-        switch syncStatus {
-        case .waitingForSync:
-            "等待同步"
-        case .unavailable:
-            "暂无法同步"
-        case .updated:
-            "已更新"
-        }
-    }
 
-    private var syncStatusColor: Color {
-        switch syncStatus {
-        case .waitingForSync, .updated:
-            Theme.accent
-        case .unavailable:
-            Theme.phoneText.opacity(0.42)
-        }
-    }
+
+
 }
 
 private struct PhoneSessionTimerSelectionView: View {
@@ -710,20 +682,17 @@ private struct RhythmEditorStageDraft: Identifiable, Equatable {
     var name: String
     var duration: String
     var bpm: String
-    var accentPattern: AccentPattern
 
     init(
         id: UUID = UUID(),
         name: String = "阶段 1",
         duration: String = "60",
         bpm: String = "\(BPM.defaultValue.value)",
-        accentPattern: AccentPattern = .none
     ) {
         self.id = id
         self.name = name
         self.duration = duration
         self.bpm = bpm
-        self.accentPattern = accentPattern
     }
 
     init(stage: RhythmStage) {
@@ -731,7 +700,6 @@ private struct RhythmEditorStageDraft: Identifiable, Equatable {
         self.name = stage.name
         self.duration = "\(stage.durationSeconds)"
         self.bpm = "\(stage.bpm.value)"
-        self.accentPattern = stage.accentPattern
     }
 }
 
@@ -744,7 +712,6 @@ private struct PhoneRhythmEditor: View {
     @State private var kind: RhythmEditorKind
     @State private var name: String
     @State private var bpmValue: Int
-    @State private var singleAccentPattern: AccentPattern
     @State private var stages: [RhythmEditorStageDraft]
 
     init(mode: RhythmEditorMode, onSave: @escaping (RhythmEditorResult) -> Void) {
@@ -757,14 +724,12 @@ private struct PhoneRhythmEditor: View {
         let initialBPM = rhythm?.singleStageBPM?.value
             ?? rhythm?.stages.first?.bpm.value
             ?? BPM.defaultValue.value
-        let initialAccentPattern = rhythm?.stages.first?.accentPattern ?? .none
         let initialStages = rhythm?.stages.map(RhythmEditorStageDraft.init(stage:))
             ?? [RhythmEditorStageDraft(bpm: "\(initialBPM)")]
 
         _kind = State(initialValue: initialKind)
         _name = State(initialValue: rhythm?.name ?? "")
         _bpmValue = State(initialValue: initialBPM)
-        _singleAccentPattern = State(initialValue: initialAccentPattern)
         _stages = State(initialValue: initialStages)
     }
 
@@ -827,7 +792,7 @@ private struct PhoneRhythmEditor: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("减少 BPM")
+                .accessibilityLabel("减少 spm")
                 .accessibilityIdentifier("rhythmBPMDecreaseButton")
 
                 VStack(spacing: 2) {
@@ -836,7 +801,7 @@ private struct PhoneRhythmEditor: View {
                         .foregroundStyle(Theme.phoneText)
                         .accessibilityIdentifier("rhythmBPMValue")
 
-                    Text("BPM")
+                    Text("spm")
                         .font(.system(size: 11, weight: .semibold, design: .rounded))
                         .foregroundStyle(Theme.phoneText.opacity(0.55))
                 }
@@ -849,7 +814,7 @@ private struct PhoneRhythmEditor: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("增加 BPM")
+                .accessibilityLabel("增加 spm")
                 .accessibilityIdentifier("rhythmBPMIncreaseButton")
             }
             .frame(height: 54)
@@ -863,15 +828,9 @@ private struct PhoneRhythmEditor: View {
                 step: 1
             )
             .tint(Theme.accent)
-            .accessibilityLabel("单段节奏 BPM")
+            .accessibilityLabel("单段节奏 spm")
             .accessibilityIdentifier("rhythmBPMSlider")
 
-            Picker("重轻音", selection: $singleAccentPattern) {
-                Text("关闭").tag(AccentPattern.none)
-                Text("重-轻").tag(AccentPattern.heavyLight)
-            }
-            .pickerStyle(.segmented)
-            .accessibilityIdentifier("singleStageAccentPatternPicker")
         }
     }
 
@@ -899,17 +858,10 @@ private struct PhoneRhythmEditor: View {
                                 .keyboardType(.numberPad)
                                 .accessibilityIdentifier("stageDurationField_\(index)")
 
-                            TextField("BPM", text: $stage.bpm)
+                            TextField("spm", text: $stage.bpm)
                                 .keyboardType(.numberPad)
                                 .accessibilityIdentifier("stageBPMField_\(index)")
                         }
-
-                        Picker("重轻音", selection: $stage.accentPattern) {
-                            Text("关闭").tag(AccentPattern.none)
-                            Text("重-轻").tag(AccentPattern.heavyLight)
-                        }
-                        .pickerStyle(.segmented)
-                        .accessibilityIdentifier("stageAccentPatternPicker_\(index)")
 
                         HStack(spacing: 18) {
                             Button {
@@ -956,7 +908,7 @@ private struct PhoneRhythmEditor: View {
                 .accessibilityIdentifier("addStageButton")
 
                 if !isMultiStageValid {
-                    Text("节奏名称、阶段名称、正时长和合法 BPM 均为必填")
+                    Text("节奏名称、阶段名称、正时长和合法 spm 均为必填")
                         .font(.system(size: 13, weight: .medium, design: .rounded))
                         .foregroundStyle(.red)
                         .accessibilityIdentifier("rhythmValidationMessage")
@@ -1000,7 +952,7 @@ private struct PhoneRhythmEditor: View {
             return .single(
                 name: trimmedName.isEmpty ? nil : trimmedName,
                 bpm: bpm,
-                accentPattern: singleAccentPattern
+                accentPattern: .heavyLight
             )
         case .multi:
             guard let rhythmName = validRhythmName,
@@ -1037,7 +989,7 @@ private struct PhoneRhythmEditor: View {
                     name: stageName,
                     durationSeconds: duration,
                     bpm: bpm,
-                    accentPattern: stage.accentPattern
+                    accentPattern: .heavyLight
                   ) else {
                 return nil
             }
@@ -1052,7 +1004,6 @@ private struct PhoneRhythmEditor: View {
                let bpm = Int(firstStage.bpm),
                BPM(bpm) != nil {
                 bpmValue = bpm
-                singleAccentPattern = firstStage.accentPattern
             }
             return
         }

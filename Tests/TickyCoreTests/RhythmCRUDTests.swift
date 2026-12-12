@@ -10,14 +10,14 @@ final class RhythmCRUDTests: XCTestCase {
         let session = makeSession(storage: storage)
 
         XCTAssertEqual(session.savedRhythms.count, 1)
-        XCTAssertEqual(session.currentRhythm.displayName, "180 BPM")
+        XCTAssertEqual(session.currentRhythm.displayName, "180 spm")
 
         let created = try XCTUnwrap(
             session.createSingleStageRhythm(name: "轻松跑", bpm: BPM(190)!)
         )
         XCTAssertEqual(session.savedRhythms.count, 2)
         XCTAssertEqual(session.savedRhythms.last?.id, created.id)
-        XCTAssertEqual(session.currentRhythm.displayName, "180 BPM")
+        XCTAssertEqual(session.currentRhythm.displayName, "180 spm")
 
         XCTAssertEqual(session.selectRhythm(id: created.id), .selected)
         XCTAssertEqual(session.currentRhythm.id, created.id)
@@ -238,7 +238,7 @@ final class RhythmCRUDTests: XCTestCase {
         XCTAssertEqual(session.savedRhythms.count, 1)
         XCTAssertEqual(session.currentRhythm, session.savedRhythms[0])
         XCTAssertNotEqual(session.currentRhythm.id, originalCurrentID)
-        XCTAssertEqual(session.currentRhythm.displayName, "180 BPM")
+        XCTAssertEqual(session.currentRhythm.displayName, "180 spm")
         XCTAssertEqual(session.bpm, BPM.defaultValue)
 
         let restoredSession = makeSession(storage: storage)

@@ -37,7 +37,7 @@ final class RhythmRecommendationTemplateTests: XCTestCase {
         XCTAssertEqual(template.stages.map(\.bpm), bpms.map { BPM($0)! })
         XCTAssertEqual(
             template.stages.map(\.accentPattern),
-            [.none, .none, .none]
+            [.heavyLight, .heavyLight, .heavyLight]
         )
     }
 }
