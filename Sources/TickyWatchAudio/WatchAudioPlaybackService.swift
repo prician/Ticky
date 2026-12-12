@@ -39,7 +39,7 @@ public final class WatchAudioPlaybackService: AudioPlaybackService {
             try session.setCategory(
                 .playback,
                 mode: .default,
-                policy: .longFormAudio,
+                policy: AudioSessionConfiguration.watchMetronomeRoutePolicy.avRouteSharingPolicy,
                 options: []
             )
             try session.setActive(true)
@@ -381,5 +381,16 @@ public final class WatchAudioPlaybackService: AudioPlaybackService {
 private enum AudioPlaybackError: Error {
     case invalidAudioFormat
     case bufferAllocationFailed
+}
+
+private extension AudioSessionRoutePolicy {
+    var avRouteSharingPolicy: AVAudioSession.RouteSharingPolicy {
+        switch self {
+        case .systemDefault:
+            .default
+        case .longFormAudio:
+            .longFormAudio
+        }
+    }
 }
 #endif
