@@ -263,7 +263,10 @@ public final class WatchAudioPlaybackService: AudioPlaybackService {
     private func hasUsableAudioRoute() -> Bool {
         guard let engine, let audioSession else { return false }
 
-        return engine.isRunning && !audioSession.currentRoute.outputs.isEmpty
+        return AudioRouteHealth(
+            engineIsRunning: engine.isRunning,
+            reportedOutputCount: audioSession.currentRoute.outputs.count
+        ).isUsable
     }
 
     private func failAudioRoute() {
