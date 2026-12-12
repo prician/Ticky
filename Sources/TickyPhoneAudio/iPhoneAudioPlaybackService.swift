@@ -1,4 +1,5 @@
 import TickyCore
+import TickyAudio
 
 public enum iPhoneAudioUnavailableError: Error, Equatable, Sendable {
     case unsupportedPlatform
@@ -360,31 +361,16 @@ public final class iPhoneAudioPlaybackService: AudioPlaybackService {
         sampleRate: Double,
         frameCount: Int
     ) {
-        let frequency: Double
-        let amplitude: Double
-        let duration: Double
-        switch beatAccent {
-        case .heavy:
-            frequency = 820
-            amplitude = 0.62
-            duration = 0.038
-        case .light:
-            frequency = 1_460
-            amplitude = 0.26
-            duration = 0.022
-        case .regular:
-            frequency = 1_200
-            amplitude = 0.4
-            duration = 0.025
+        guard let tick = TickSoundRenderer.render(
+            beatAccent: beatAccent,
+            sampleRate: sampleRate
+        ) else {
+            return
         }
-
-        let tickFrameCount = min(Int(sampleRate * duration), frameCount - startFrame)
+        let tickFrameCount = min(tick.frameCount, frameCount - startFrame)
         guard tickFrameCount > 0 else { return }
         for frame in 0..<tickFrameCount {
-            let progress = Double(frame) / Double(tickFrameCount)
-            let envelope = sin(.pi * progress) * exp(-4 * progress)
-            let phase = 2 * Double.pi * frequency * Double(frame) / sampleRate
-            samples[startFrame + frame] = Float(amplitude * sin(phase) * envelope)
+            samples[startFrame + frame] = tick.samples[frame]
         }
     }
 }

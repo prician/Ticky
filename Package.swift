@@ -15,9 +15,11 @@ let package = Package(
     ],
     targets: [
         .target(name: "TickyCore"),
-        .target(name: "TickyWatchAudio", dependencies: ["TickyCore"]),
-        .target(name: "TickyPhoneAudio", dependencies: ["TickyCore"]),
+        .target(name: "TickyAudio", dependencies: ["TickyCore"]),
+        .target(name: "TickyWatchAudio", dependencies: ["TickyCore", "TickyAudio"]),
+        .target(name: "TickyPhoneAudio", dependencies: ["TickyCore", "TickyAudio"]),
         .testTarget(name: "TickyCoreTests", dependencies: ["TickyCore"]),
+        .testTarget(name: "TickyAudioTests", dependencies: ["TickyCore", "TickyAudio"]),
         .testTarget(name: "TickyPhoneTests", dependencies: ["TickyCore", "TickyPhoneAudio"])
     ]
 )
