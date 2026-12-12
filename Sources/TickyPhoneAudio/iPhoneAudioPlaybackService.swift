@@ -84,9 +84,11 @@ public final class iPhoneAudioPlaybackService: AudioPlaybackService {
             )
             player.play()
 
-            guard engine.isRunning,
-                  player.isPlaying,
-                  !session.currentRoute.outputs.isEmpty else {
+            guard AudioRouteHealth(
+                engineIsRunning: engine.isRunning,
+                reportedOutputCount: session.currentRoute.outputs.count
+            ).isUsable,
+                  player.isPlaying else {
                 throw AudioPlaybackServiceError.routeUnavailable
             }
 
@@ -230,7 +232,10 @@ public final class iPhoneAudioPlaybackService: AudioPlaybackService {
     private func hasUsableAudioRoute() -> Bool {
         guard let engine, let audioSession else { return false }
 
-        return engine.isRunning && !audioSession.currentRoute.outputs.isEmpty
+        return AudioRouteHealth(
+            engineIsRunning: engine.isRunning,
+            reportedOutputCount: audioSession.currentRoute.outputs.count
+        ).isUsable
     }
 
     private func failAudioRoute() {
