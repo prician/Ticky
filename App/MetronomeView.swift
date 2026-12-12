@@ -32,6 +32,7 @@ struct MetronomeView: View {
                 }
             }
         }
+        .focusable()
         .digitalCrownRotation(
             crownBPM,
             from: Double(BPM.minimum),
