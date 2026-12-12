@@ -13,8 +13,7 @@ struct MetronomeView: View {
         Binding(
             get: { Double(session.bpm.value) },
             set: {
-                guard session.error == nil else { return }
-                session.setBPM(Int($0.rounded()))
+                session.setBPMFromDigitalCrown(Int($0.rounded()))
             }
         )
     }
@@ -113,21 +112,15 @@ struct MetronomeView: View {
 
             Spacer(minLength: 0)
 
-            VStack(spacing: adapt(1)) {
+            HStack(alignment: .lastTextBaseline, spacing: adapt(4)) {
                 Text(session.bpm.value, format: .number)
                     .font(.system(size: adapt(56), weight: .bold, design: .rounded))
                     .minimumScaleFactor(0.75)
                     .accessibilityIdentifier("bpmValue")
-                Text("BPM")
+                Text("spm")
                     .font(.system(size: adapt(11), design: .rounded))
                     .foregroundStyle(.secondary)
-            }
-
-            if session.accentPattern == .heavyLight {
-                Text("重-轻")
-                    .font(.system(size: adapt(11), weight: .semibold, design: .rounded))
-                    .foregroundStyle(Theme.accent)
-                    .accessibilityIdentifier("accentPatternLabel")
+                    .accessibilityIdentifier("bpmUnit")
             }
 
             if session.state == .idle, session.currentRhythm.isSingleStage {
@@ -146,14 +139,7 @@ struct MetronomeView: View {
             }
 
             if session.state != .idle {
-                if let timerRemainingSeconds = session.timerRemainingSeconds {
-                    Text("定时剩余 \(formattedDuration(timerRemainingSeconds))")
-                        .font(.system(size: adapt(11), weight: .medium, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                        .accessibilityIdentifier("sessionTimerRemaining")
-                }
-                Text("执行 \(formattedDuration(session.executionDurationSeconds))")
+                Text("运动 \(formattedDuration(session.executionDurationSeconds))")
                     .font(.system(size: adapt(12), weight: .medium, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
@@ -175,9 +161,11 @@ struct MetronomeView: View {
                 }
             }
 
-            Text("旋转表冠调节")
-                .font(.system(size: adapt(11), design: .rounded))
-                .foregroundStyle(.secondary)
+            if session.state == .idle {
+                Text("旋转表冠调节")
+                    .font(.system(size: adapt(11), design: .rounded))
+                    .foregroundStyle(.secondary)
+            }
 
             if isMultiStage {
                 Text("左滑查看阶段")

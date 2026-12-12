@@ -115,7 +115,47 @@ final class MetronomeSessionTests: XCTestCase {
         XCTAssertEqual(session.bpm.value, 181)
     }
 
-    func test播放中DigitalCrown调节BPM只影响当前会话且不保存节奏() throws {
+    func test待机时DigitalCrown调节BPM自动保存() {
+        let audio = AudioPlaybackServiceSpy()
+        let storage = BPMStorageSpy()
+        let session = MetronomeSession(
+            audioPlaybackService: audio,
+            bpmStorage: storage
+        )
+
+        session.setBPMFromDigitalCrown(181)
+
+        XCTAssertEqual(session.bpm, BPM(181)!)
+        XCTAssertEqual(storage.savedBPMs.map(\.value), [181])
+    }
+
+    func test播放和暂停时DigitalCrown输入不改变节拍会话BPM() throws {
+        let audio = AudioPlaybackServiceSpy()
+        let storage = BPMStorageSpy()
+        let session = MetronomeSession(
+            audioPlaybackService: audio,
+            bpmStorage: storage
+        )
+        session.setBPM(190)
+        var localChanges: [SharedConfigurationLocalChange] = []
+        session.onSharedConfigurationChange = { localChanges.append($0) }
+
+        session.start()
+        session.setBPMFromDigitalCrown(200)
+
+        XCTAssertEqual(session.bpm, BPM(190)!)
+        XCTAssertEqual(audio.changedBPMs, [])
+
+        try session.pause()
+        session.setBPMFromDigitalCrown(210)
+
+        XCTAssertEqual(session.bpm, BPM(190)!)
+        XCTAssertEqual(audio.changedBPMs, [])
+        XCTAssertEqual(storage.loadBPM(), 190)
+        XCTAssertTrue(localChanges.isEmpty)
+    }
+
+    func test播放中调节BPM只影响当前会话且不保存节奏() throws {
         let audio = AudioPlaybackServiceSpy()
         let storage = BPMStorageSpy()
         let session = MetronomeSession(
@@ -137,7 +177,7 @@ final class MetronomeSessionTests: XCTestCase {
         XCTAssertTrue(localChanges.isEmpty)
     }
 
-    func test暂停中DigitalCrown调节BPM只影响当前会话且继续后保持() throws {
+    func test暂停中调节BPM只影响当前会话且继续后保持() throws {
         let audio = AudioPlaybackServiceSpy()
         let storage = BPMStorageSpy()
         let session = MetronomeSession(
