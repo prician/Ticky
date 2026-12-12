@@ -41,6 +41,12 @@ public enum MetronomeSessionState: Equatable {
 
 public enum MetronomeSessionError: Error, Equatable, Sendable {
     case audioRouteUnavailable
+    case audioPlaybackFailed
+}
+
+public enum AudioPlaybackServiceError: Error, Equatable, Sendable {
+    case routeUnavailable
+    case playbackFailed
 }
 
 public enum RhythmSelectionOutcome: Equatable, Sendable {
@@ -500,7 +506,7 @@ public final class MetronomeSession {
     }
 
     public func retry() {
-        guard state == .idle, error == .audioRouteUnavailable else { return }
+        guard state == .idle, error != nil else { return }
 
         startPlayback()
     }
@@ -620,7 +626,12 @@ public final class MetronomeSession {
             accumulatedPlaybackSeconds = 0
             lastExecutionDurationSeconds = 0
             state = .idle
-            self.error = .audioRouteUnavailable
+            if let playbackError = error as? AudioPlaybackServiceError,
+               playbackError == .routeUnavailable {
+                self.error = .audioRouteUnavailable
+            } else {
+                self.error = .audioPlaybackFailed
+            }
         }
     }
 
