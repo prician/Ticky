@@ -23,8 +23,8 @@ struct MetronomeView: View {
             ZStack {
                 Theme.background.ignoresSafeArea()
 
-                if session.error == .audioRouteUnavailable {
-                    routeErrorView(adapt: adapt)
+                if let error = session.error {
+                    playbackErrorView(error, adapt: adapt)
                 } else {
                     TimelineView(.periodic(from: .now, by: 1)) { _ in
                         sessionView(adapt: adapt)
@@ -264,14 +264,25 @@ struct MetronomeView: View {
         return String(format: "%02d:%02d", totalSeconds / 60, totalSeconds % 60)
     }
 
-    private func routeErrorView(adapt: AdaptiveLayout) -> some View {
-        VStack(spacing: adapt(10)) {
+    private func playbackErrorView(
+        _ error: MetronomeSessionError,
+        adapt: AdaptiveLayout
+    ) -> some View {
+        let message = error == .audioRouteUnavailable
+            ? "请连接耳机"
+            : "无法播放节拍"
+
+        return VStack(spacing: adapt(10)) {
             Spacer(minLength: 0)
 
-            Text("请连接耳机")
+            Text(message)
                 .font(.system(size: adapt(18), weight: .semibold, design: .rounded))
                 .multilineTextAlignment(.center)
-                .accessibilityIdentifier("audioRouteError")
+                .accessibilityIdentifier(
+                    error == .audioRouteUnavailable
+                        ? "audioRouteError"
+                        : "audioPlaybackError"
+                )
 
             Spacer(minLength: 0)
 

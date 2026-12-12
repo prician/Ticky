@@ -80,9 +80,8 @@ public final class WatchAudioPlaybackService: AudioPlaybackService {
             player.play()
 
             guard engine.isRunning,
-                  player.isPlaying,
-                  !session.currentRoute.outputs.isEmpty else {
-                throw AudioPlaybackError.routeUnavailable
+                  player.isPlaying else {
+                throw AudioPlaybackServiceError.playbackFailed
             }
 
             self.engine = engine
@@ -95,7 +94,10 @@ public final class WatchAudioPlaybackService: AudioPlaybackService {
             observeAudioRouteChanges(engine: engine, session: session)
         } catch {
             tearDownAudio(deactivateSession: true)
-            throw AudioPlaybackError.routeUnavailable
+            if let playbackError = error as? AudioPlaybackServiceError {
+                throw playbackError
+            }
+            throw AudioPlaybackServiceError.playbackFailed
         }
     }
 
@@ -115,7 +117,7 @@ public final class WatchAudioPlaybackService: AudioPlaybackService {
         guard isPlaying else { return }
         guard hasUsableAudioRoute() else {
             failAudioRoute()
-            throw AudioPlaybackError.routeUnavailable
+            throw AudioPlaybackServiceError.routeUnavailable
         }
 
         do {
@@ -141,7 +143,7 @@ public final class WatchAudioPlaybackService: AudioPlaybackService {
                 )
             }
         } catch {
-            throw AudioPlaybackError.bufferAllocationFailed
+            throw AudioPlaybackServiceError.playbackFailed
         }
     }
 
@@ -160,7 +162,7 @@ public final class WatchAudioPlaybackService: AudioPlaybackService {
         guard isPlaying, let player, let format else { return }
         guard hasUsableAudioRoute() else {
             failAudioRoute()
-            throw AudioPlaybackError.routeUnavailable
+            throw AudioPlaybackServiceError.routeUnavailable
         }
 
         let now = Date()
@@ -174,7 +176,7 @@ public final class WatchAudioPlaybackService: AudioPlaybackService {
                     playedAt: now
                 )
             } catch {
-                throw AudioPlaybackError.bufferAllocationFailed
+                throw AudioPlaybackServiceError.playbackFailed
             }
         } else if !player.isPlaying {
             player.play()
@@ -374,7 +376,6 @@ public final class WatchAudioPlaybackService: AudioPlaybackService {
 }
 
 private enum AudioPlaybackError: Error {
-    case routeUnavailable
     case invalidAudioFormat
     case bufferAllocationFailed
 }

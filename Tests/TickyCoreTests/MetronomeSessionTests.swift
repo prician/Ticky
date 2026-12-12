@@ -250,11 +250,32 @@ final class MetronomeSessionTests: XCTestCase {
 
         XCTAssertEqual(session.state, .idle)
         XCTAssertEqual(audio.startedBPMs.map(\.value), [180])
+        XCTAssertEqual(session.error, .audioPlaybackFailed)
+    }
+
+    func test音频播放失败后重试成功会清除错误并进入播放() {
+        let audio = AudioPlaybackServiceSpy()
+        audio.startError = AudioPlaybackErrorStub.startFailed
+        let storage = BPMStorageSpy()
+        let session = MetronomeSession(
+            audioPlaybackService: audio,
+            bpmStorage: storage
+        )
+
+        session.start()
+        XCTAssertEqual(session.error, .audioPlaybackFailed)
+
+        audio.startError = nil
+        session.retry()
+
+        XCTAssertEqual(session.state, .playing)
+        XCTAssertNil(session.error)
+        XCTAssertEqual(audio.startedBPMs.map(\.value), [180, 180])
     }
 
     func test音频路由不可用时暴露可映射为请连接耳机的错误() {
         let audio = AudioPlaybackServiceSpy()
-        audio.startError = AudioPlaybackErrorStub.routeUnavailable
+        audio.startError = AudioPlaybackServiceError.routeUnavailable
         let storage = BPMStorageSpy()
         let session = MetronomeSession(
             audioPlaybackService: audio,
@@ -270,7 +291,7 @@ final class MetronomeSessionTests: XCTestCase {
 
     func test音频路由失败后重试成功会清除错误并进入播放() {
         let audio = AudioPlaybackServiceSpy()
-        audio.startError = AudioPlaybackErrorStub.routeUnavailable
+        audio.startError = AudioPlaybackServiceError.routeUnavailable
         let storage = BPMStorageSpy()
         let session = MetronomeSession(
             audioPlaybackService: audio,
@@ -290,7 +311,7 @@ final class MetronomeSessionTests: XCTestCase {
 
     func test音频路由重试再次失败时保持待机与错误() {
         let audio = AudioPlaybackServiceSpy()
-        audio.startError = AudioPlaybackErrorStub.routeUnavailable
+        audio.startError = AudioPlaybackServiceError.routeUnavailable
         let storage = BPMStorageSpy()
         let session = MetronomeSession(
             audioPlaybackService: audio,
@@ -307,7 +328,7 @@ final class MetronomeSessionTests: XCTestCase {
 
     func test从音频路由错误返回待机会清除错误并保留BPM() {
         let audio = AudioPlaybackServiceSpy()
-        audio.startError = AudioPlaybackErrorStub.routeUnavailable
+        audio.startError = AudioPlaybackServiceError.routeUnavailable
         let storage = BPMStorageSpy()
         let session = MetronomeSession(
             audioPlaybackService: audio,
@@ -699,7 +720,6 @@ final class MetronomeSessionTests: XCTestCase {
 
 private enum AudioPlaybackErrorStub: Error {
     case startFailed
-    case routeUnavailable
     case pauseFailed
     case resumeFailed
     case stopFailed
