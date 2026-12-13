@@ -79,6 +79,12 @@ public final class MetronomeSession {
     public var onStageTransition: ((RhythmStage) -> Void)?
     public var onSingleStageTimerExpired: (() -> Void)?
     public private(set) var singleStageTimer: SingleStageSessionTimer = .off
+    public private(set) var workoutMode: WorkoutMode = .fixedCadence
+    public private(set) var fixedCadenceConfiguration: FixedCadenceConfiguration
+    public private(set) var stageTrainingStages: [WorkoutStage] = []
+    public private(set) var executionSnapshot: WorkoutExecutionSnapshot?
+    public private(set) var completionDecision: WorkoutCompletionDecision?
+    public var onWorkoutCompletionDecision: ((WorkoutCompletionDecision) -> Void)?
 
     private let audioPlaybackService: any AudioPlaybackService
     private let bpmStorage: any BPMStorage
@@ -92,14 +98,29 @@ public final class MetronomeSession {
     private var lastAppliedStageIndex = 0
     private var liveSessionBPM: BPM?
     private var activeSingleStageTimerDurationSeconds: TimeInterval?
+    private var hasConfiguredV3Training = false
+    private var isV3Workout = false
+    private var isOpenEndedWorkout = false
 
     public var bpm: BPM {
         if state != .idle {
+            if let executionSnapshot {
+                return liveSessionBPM
+                    ?? activeWorkoutStage?.bpm
+                    ?? executionSnapshot.initialBPM
+            }
             return liveSessionBPM
                 ?? activeStage?.bpm
                 ?? currentRhythm.singleStageBPM
                 ?? currentRhythm.stages.first?.bpm
                 ?? .defaultValue
+        }
+        if hasConfiguredV3Training {
+            if workoutMode == .stageTraining {
+                return stageTrainingStages.first?.bpm
+                    ?? fixedCadenceConfiguration.bpm
+            }
+            return fixedCadenceConfiguration.bpm
         }
         return currentRhythm.singleStageBPM
             ?? currentRhythm.stages.first?.bpm
@@ -114,6 +135,9 @@ public final class MetronomeSession {
     }
 
     public var activeStageIndex: Int {
+        if let snapshot = executionSnapshot, snapshot.mode == .stageTraining {
+            return Self.stageIndex(at: executionDurationSeconds, stages: snapshot.stages)
+        }
         guard let snapshot = activeSnapshot else { return 0 }
         return Self.stageIndex(
             at: executionDurationSeconds,
@@ -122,12 +146,18 @@ public final class MetronomeSession {
     }
 
     public var currentStageName: String? {
-        activeStage?.name
+        if let snapshot = executionSnapshot, snapshot.mode == .stageTraining {
+            return "阶段 \(activeStageIndex + 1)"
+        }
+        return activeStage?.name
     }
 
     public var isSingleStageTimerAvailable: Bool {
-        if state != .idle, let activeSnapshot {
-            return activeSnapshot.rhythm.isSingleStage
+        if state != .idle, let executionSnapshot {
+            return executionSnapshot.mode == .fixedCadence
+        }
+        if hasConfiguredV3Training {
+            return workoutMode == .fixedCadence
         }
         return currentRhythm.isSingleStage
     }
@@ -141,6 +171,15 @@ public final class MetronomeSession {
     }
 
     public var stageRemainingSeconds: TimeInterval {
+        if let snapshot = executionSnapshot, snapshot.mode == .stageTraining,
+           let stage = activeWorkoutStage {
+            let startsAt = snapshot.stages.prefix(activeStageIndex)
+                .reduce(0) { $0 + TimeInterval($1.durationSeconds) }
+            return max(
+                0,
+                TimeInterval(stage.durationSeconds) - (executionDurationSeconds - startsAt)
+            )
+        }
         guard let stage = activeStage else { return 0 }
         let startsAt = activeSnapshot?.rhythm.stages
             .prefix(activeStageIndex)
@@ -232,27 +271,183 @@ public final class MetronomeSession {
         self.savedRhythms = savedRhythms
         self.currentRhythm = currentRhythm
         self.sessionRecords = sessionRecords
+        let initialBPM = currentRhythm.singleStageBPM
+            ?? currentRhythm.stages.first?.bpm
+            ?? .defaultValue
+        self.fixedCadenceConfiguration = FixedCadenceConfiguration(bpm: initialBPM)
         audioPlaybackService.onAudioRouteFailure = { [weak self] in
             self?.handleAudioRouteFailure()
         }
     }
 
+    @discardableResult
+    public func configureFixedCadence(
+        bpm: BPM,
+        singleStageTimer: SingleStageSessionTimer = .off
+    ) -> Bool {
+        guard state == .idle, singleStageTimer.isValid else { return false }
+        workoutMode = .fixedCadence
+        fixedCadenceConfiguration = FixedCadenceConfiguration(
+            bpm: bpm,
+            singleStageTimer: singleStageTimer
+        )
+        self.singleStageTimer = singleStageTimer
+        liveSessionBPM = nil
+        hasConfiguredV3Training = true
+        bpmStorage.saveBPM(bpm)
+        return true
+    }
+
+    @discardableResult
+    public func configureStageTraining(_ stages: [WorkoutStage]) -> Bool {
+        guard state == .idle, (2...5).contains(stages.count) else { return false }
+        workoutMode = .stageTraining
+        stageTrainingStages = stages
+        singleStageTimer = .off
+        liveSessionBPM = nil
+        hasConfiguredV3Training = true
+        return true
+    }
+
+    @discardableResult
+    public func setWorkoutMode(_ mode: WorkoutMode) -> Bool {
+        guard state == .idle else { return false }
+        switch mode {
+        case .fixedCadence:
+            workoutMode = .fixedCadence
+        case .stageTraining:
+            guard (2...5).contains(stageTrainingStages.count) else { return false }
+            workoutMode = .stageTraining
+        }
+        hasConfiguredV3Training = true
+        return true
+    }
+
+    public func makeExecutionSnapshot() -> WorkoutExecutionSnapshot? {
+        let capturedAt = clock.now()
+        switch workoutMode {
+        case .fixedCadence:
+            return WorkoutExecutionSnapshot(
+                mode: .fixedCadence,
+                stages: [],
+                initialBPM: fixedCadenceConfiguration.bpm,
+                singleStageTimer: fixedCadenceConfiguration.singleStageTimer,
+                recordTitle: nil,
+                capturedAt: capturedAt
+            )
+        case .stageTraining:
+            guard (2...5).contains(stageTrainingStages.count),
+                  let firstStage = stageTrainingStages.first else {
+                return nil
+            }
+            return WorkoutExecutionSnapshot(
+                mode: .stageTraining,
+                stages: stageTrainingStages,
+                initialBPM: firstStage.bpm,
+                singleStageTimer: nil,
+                recordTitle: "阶段步频训练",
+                capturedAt: capturedAt
+            )
+        }
+    }
+
+    @discardableResult
+    public func beginWorkout() -> Bool {
+        startWorkout()
+    }
+
+    @discardableResult
+    public func startWorkout() -> Bool {
+        guard state == .idle, let snapshot = makeExecutionSnapshot() else { return false }
+        return startWorkout(using: snapshot)
+    }
+
+    @discardableResult
+    public func startWorkout(using snapshot: WorkoutExecutionSnapshot) -> Bool {
+        guard state == .idle else { return false }
+        guard snapshot.mode == .fixedCadence
+            ? snapshot.stages.isEmpty && snapshot.singleStageTimer != nil
+            : (2...5).contains(snapshot.stages.count)
+                && snapshot.singleStageTimer == nil else {
+            return false
+        }
+
+        workoutMode = snapshot.mode
+        switch snapshot.mode {
+        case .fixedCadence:
+            fixedCadenceConfiguration = FixedCadenceConfiguration(
+                bpm: snapshot.initialBPM,
+                singleStageTimer: snapshot.singleStageTimer ?? .off
+            )
+        case .stageTraining:
+            stageTrainingStages = snapshot.stages
+        }
+        hasConfiguredV3Training = true
+        return startPlayback(executionSnapshot: snapshot)
+    }
+
+    @discardableResult
+    public func resolveWorkoutCompletion(
+        _ action: WorkoutCompletionAction
+    ) throws -> Bool {
+        guard state == .paused, let decision = completionDecision,
+              decision.actions.contains(action) else {
+            return false
+        }
+        switch action {
+        case .continueWorkout:
+            try audioPlaybackService.resume()
+            completionDecision = nil
+            isOpenEndedWorkout = true
+            playbackStartedAt = clock.now()
+            state = .playing
+            return true
+        case .finishAndSave:
+            try audioPlaybackService.stop()
+            finishSession(error: nil, completesRecord: true)
+            return true
+        }
+    }
+
     public func setBPMFromDigitalCrown(_ value: Int) {
-        guard state == .idle, error == nil else { return }
-        setBPM(value)
+        guard error == nil else { return }
+        if state == .idle
+            || (isV3Workout && state == .paused && completionDecision == nil) {
+            setBPM(value)
+        }
     }
 
     public func setBPM(_ value: Int) {
         guard let bpm = BPM(value) else { return }
         guard state == .idle else {
+            if isV3Workout {
+                guard state == .paused, completionDecision == nil else { return }
+            }
             guard (try? audioPlaybackService.changeBPM(
                 to: bpm,
                 accentPattern: accentPattern,
                 restartsAccentCycle: false
             )) != nil else { return }
             liveSessionBPM = bpm
+            if isV3Workout, workoutMode == .fixedCadence {
+                fixedCadenceConfiguration = FixedCadenceConfiguration(
+                    bpm: bpm,
+                    singleStageTimer: fixedCadenceConfiguration.singleStageTimer
+                )
+                bpmStorage.saveBPM(bpm)
+                if let updatedRhythm = updateCurrentRhythmBPM(bpm) {
+                    onSharedConfigurationChange?(.saveCurrentRhythm(updatedRhythm))
+                }
+            }
             return
         }
+        if hasConfiguredV3Training, workoutMode == .stageTraining {
+            return
+        }
+        fixedCadenceConfiguration = FixedCadenceConfiguration(
+            bpm: bpm,
+            singleStageTimer: fixedCadenceConfiguration.singleStageTimer
+        )
         guard let updatedRhythm = updateCurrentRhythmBPM(bpm) else { return }
         bpmStorage.saveBPM(bpm)
         onSharedConfigurationChange?(.saveCurrentRhythm(updatedRhythm))
@@ -260,10 +455,17 @@ public final class MetronomeSession {
 
     @discardableResult
     public func setSingleStageTimer(_ timer: SingleStageSessionTimer) -> Bool {
-        guard state == .idle, currentRhythm.isSingleStage, timer.isValid else {
+        let fixedMode = hasConfiguredV3Training
+            ? workoutMode == .fixedCadence
+            : currentRhythm.isSingleStage
+        guard state == .idle, fixedMode, timer.isValid else {
             return false
         }
         singleStageTimer = timer
+        fixedCadenceConfiguration = FixedCadenceConfiguration(
+            bpm: fixedCadenceConfiguration.bpm,
+            singleStageTimer: timer
+        )
         return true
     }
 
@@ -534,7 +736,7 @@ public final class MetronomeSession {
     }
 
     public func resume() throws {
-        guard state == .paused else { return }
+        guard state == .paused, completionDecision == nil else { return }
 
         try audioPlaybackService.resume()
         playbackStartedAt = clock.now()
@@ -549,7 +751,14 @@ public final class MetronomeSession {
     }
 
     public func refreshExecutionProgress() {
-        guard state == .playing, let snapshot = activeSnapshot else { return }
+        guard state == .playing else { return }
+
+        if isV3Workout, let snapshot = executionSnapshot {
+            refreshV3ExecutionProgress(snapshot: snapshot)
+            return
+        }
+
+        guard let snapshot = activeSnapshot else { return }
 
         if snapshot.rhythm.isSingleStage {
             if let activeSingleStageTimerDurationSeconds,
@@ -585,6 +794,56 @@ public final class MetronomeSession {
             liveSessionBPM = stage.bpm
             lastAppliedStageIndex = stageIndex
             onStageTransition?(stage)
+        }
+    }
+
+    private func startPlayback(executionSnapshot: WorkoutExecutionSnapshot) -> Bool {
+        guard state == .idle else { return false }
+        let legacyRhythm = legacyRhythm(from: executionSnapshot)
+        let legacySnapshot = RhythmSnapshot(
+            rhythm: legacyRhythm,
+            capturedAt: executionSnapshot.capturedAt
+        )
+        do {
+            try audioPlaybackService.start(
+                bpm: executionSnapshot.initialBPM,
+                accentPattern: .heavyLight
+            )
+            activeSnapshot = legacySnapshot
+            self.executionSnapshot = executionSnapshot
+            liveSessionBPM = executionSnapshot.initialBPM
+            activeSingleStageTimerDurationSeconds = executionSnapshot.singleStageTimer?
+                .durationSeconds
+            accumulatedPlaybackSeconds = 0
+            lastExecutionDurationSeconds = 0
+            lastAppliedStageIndex = 0
+            playbackStartedAt = clock.now()
+            completionDecision = nil
+            isV3Workout = true
+            isOpenEndedWorkout = false
+            state = .playing
+            error = nil
+            audioPlaybackFailureDiagnostic = nil
+            return true
+        } catch {
+            activeSnapshot = nil
+            self.executionSnapshot = nil
+            liveSessionBPM = nil
+            activeSingleStageTimerDurationSeconds = nil
+            playbackStartedAt = nil
+            accumulatedPlaybackSeconds = 0
+            lastExecutionDurationSeconds = 0
+            completionDecision = nil
+            isV3Workout = false
+            state = .idle
+            if let playbackError = error as? AudioPlaybackServiceError,
+               playbackError == .routeUnavailable {
+                self.error = .audioRouteUnavailable
+            } else {
+                self.error = .audioPlaybackFailed
+            }
+            audioPlaybackFailureDiagnostic = audioPlaybackService.lastFailureDiagnostic
+            return false
         }
     }
 
@@ -661,9 +920,13 @@ public final class MetronomeSession {
         }
 
         activeSnapshot = nil
+        executionSnapshot = nil
+        completionDecision = nil
         liveSessionBPM = nil
         activeSingleStageTimerDurationSeconds = nil
         lastAppliedStageIndex = 0
+        isV3Workout = false
+        isOpenEndedWorkout = false
         state = .idle
         if let pendingSharedConfiguration {
             applyIdleSharedConfiguration(pendingSharedConfiguration)
@@ -685,6 +948,122 @@ public final class MetronomeSession {
         return records
             .filter { seenIDs.insert($0.id).inserted }
             .sorted { $0.date > $1.date }
+    }
+
+    private func refreshV3ExecutionProgress(
+        snapshot: WorkoutExecutionSnapshot
+    ) {
+        guard !isOpenEndedWorkout else { return }
+
+        switch snapshot.mode {
+        case .fixedCadence:
+            guard let duration = activeSingleStageTimerDurationSeconds,
+                  executionDurationSeconds >= duration else {
+                return
+            }
+            pauseForCompletionDecision(
+                reason: .singleStageTimerCompleted,
+                bpm: bpm
+            )
+            onSingleStageTimerExpired?()
+        case .stageTraining:
+            let totalDuration = snapshot.stages.reduce(0) {
+                $0 + TimeInterval($1.durationSeconds)
+            }
+            if executionDurationSeconds >= totalDuration {
+                pauseForCompletionDecision(
+                    reason: .stageTrainingCompleted,
+                    bpm: bpm
+                )
+                return
+            }
+
+            let stageIndex = Self.stageIndex(
+                at: executionDurationSeconds,
+                stages: snapshot.stages
+            )
+            guard stageIndex != lastAppliedStageIndex,
+                  let stage = snapshot.stages[safe: stageIndex] else {
+                return
+            }
+            guard (try? audioPlaybackService.changeBPM(
+                to: stage.bpm,
+                accentPattern: .heavyLight,
+                restartsAccentCycle: true
+            )) != nil else {
+                return
+            }
+            liveSessionBPM = stage.bpm
+            lastAppliedStageIndex = stageIndex
+            onStageTransition?(legacyStage(from: stage, index: stageIndex))
+        }
+    }
+
+    private func pauseForCompletionDecision(
+        reason: WorkoutCompletionReason,
+        bpm: BPM
+    ) {
+        guard state == .playing else { return }
+        accumulatePlaybackSeconds()
+        try? audioPlaybackService.pause()
+        playbackStartedAt = nil
+        state = .paused
+        let decision = WorkoutCompletionDecision(reason: reason, bpm: bpm)
+        completionDecision = decision
+        onWorkoutCompletionDecision?(decision)
+    }
+
+    private var activeWorkoutStage: WorkoutStage? {
+        guard let snapshot = executionSnapshot, snapshot.mode == .stageTraining else {
+            return nil
+        }
+        return snapshot.stages[safe: activeStageIndex]
+    }
+
+    private static func stageIndex(
+        at elapsed: TimeInterval,
+        stages: [WorkoutStage]
+    ) -> Int {
+        guard !stages.isEmpty else { return 0 }
+        var stageEnd = 0.0
+        for (index, stage) in stages.enumerated() {
+            stageEnd += TimeInterval(stage.durationSeconds)
+            if elapsed < stageEnd {
+                return index
+            }
+        }
+        return stages.indices.last ?? 0
+    }
+
+    private func legacyStage(from stage: WorkoutStage, index: Int) -> RhythmStage {
+        RhythmStage(
+            id: stage.id,
+            name: "阶段 \(index + 1)",
+            durationSeconds: stage.durationSeconds,
+            bpm: stage.bpm,
+            accentPattern: .heavyLight
+        )!
+    }
+
+    private func legacyRhythm(
+        from snapshot: WorkoutExecutionSnapshot
+    ) -> Rhythm {
+        switch snapshot.mode {
+        case .fixedCadence:
+            return Rhythm.singleStage(
+                bpm: snapshot.initialBPM,
+                accentPattern: .heavyLight,
+                updatedAt: snapshot.capturedAt
+            )!
+        case .stageTraining:
+            return Rhythm.multiStage(
+                name: snapshot.recordTitle ?? "阶段步频训练",
+                stages: snapshot.stages.enumerated().map { index, stage in
+                    legacyStage(from: stage, index: index)
+                },
+                updatedAt: snapshot.capturedAt
+            )!
+        }
     }
 
     private var activeStage: RhythmStage? {
@@ -750,6 +1129,12 @@ public final class MetronomeSession {
         }
         savedRhythms = rhythms
         currentRhythm = current
+        if !hasConfiguredV3Training {
+            fixedCadenceConfiguration = FixedCadenceConfiguration(
+                bpm: bpm,
+                singleStageTimer: singleStageTimer
+            )
+        }
         bpmStorage.saveBPM(bpm)
         rhythmStorage?.saveSavedRhythms(savedRhythms)
         rhythmStorage?.saveCurrentRhythm(current)
