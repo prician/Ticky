@@ -20,6 +20,10 @@
     <string>1.0</string>
     <key>CFBundleVersion</key>
     <string>1</string>
+    <key>NSHealthShareUsageDescription</key>
+    <string>用于读取跑步距离、动态千卡和心率，并显示实时运动数据。</string>
+    <key>NSHealthUpdateUsageDescription</key>
+    <string>用于将跑步运动写入「健康」App。</string>
     <key>UIBackgroundModes</key>
     <array>
         <string>audio</string>
