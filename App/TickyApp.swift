@@ -40,7 +40,7 @@ struct TickyApp: App {
         session.onStageTransition = { _ in
             WKInterfaceDevice.current().play(.directionUp)
         }
-        session.onSingleStageTimerExpired = {
+        session.onWorkoutCompletionDecision = { _ in
             WKInterfaceDevice.current().play(.notification)
         }
         transport.attach(to: syncCore)

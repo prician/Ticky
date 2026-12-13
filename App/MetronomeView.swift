@@ -2,45 +2,133 @@ import Foundation
 import SwiftUI
 import TickyCore
 
+private enum WatchTwoPage: Int {
+    case first = 0
+    case second = 1
+}
+
+private struct WatchMetric: Identifiable {
+    let id: String
+    let value: String
+    let unit: String
+    let name: String
+    let symbol: String?
+}
+
 struct MetronomeView: View {
     let session: MetronomeSession
+    @State private var standbyPage = WatchTwoPage.first
+    @State private var workoutPage = WatchTwoPage.first
+    @State private var countdownSeconds: Int? = nil
     @State private var showingEndConfirmation = false
-    @State private var showingRhythmSelection = false
-    @State private var showingStageProgress = false
     @State private var showingSessionTimer = false
+    @State private var showingSavedToast = false
+
+    private let runningPresetSummary: [(minutes: Int, bpm: Int)] = [
+        (minutes: 10, bpm: 170),
+        (minutes: 30, bpm: 180),
+        (minutes: 10, bpm: 170),
+    ]
 
     private var crownBPM: Binding<Double> {
         Binding(
-            get: { Double(session.bpm.value) },
-            set: {
-                session.setBPMFromDigitalCrown(Int($0.rounded()))
+            get: {
+                Double(min(BPM.maximum, max(BPM.fixedCadenceMinimum, session.bpm.value)))
+            },
+            set: { newValue in
+                guard crownAdjustmentEnabled else { return }
+                session.setBPMFromDigitalCrown(Int(newValue.rounded()))
             }
         )
+    }
+
+    private var crownAdjustmentEnabled: Bool {
+        guard session.error == nil, countdownSeconds == nil,
+              session.completionDecision == nil,
+              session.workoutMode == .fixedCadence else {
+            return false
+        }
+
+        switch session.state {
+        case .idle:
+            return standbyPage == .first
+        case .playing:
+            return false
+        case .paused:
+            return workoutPage == .second
+        }
+    }
+
+    private var isStageTraining: Bool {
+        session.workoutMode == .stageTraining
+    }
+
+    private var stageTrainingBinding: Binding<Bool> {
+        Binding(
+            get: { isStageTraining },
+            set: { enabled in
+                if enabled {
+                    let stages = session.stageTrainingStages.isEmpty
+                        ? runningPresetStages
+                        : session.stageTrainingStages
+                    _ = session.configureStageTraining(stages)
+                } else {
+                    _ = session.configureFixedCadence(
+                        bpm: session.fixedCadenceConfiguration.bpm,
+                        singleStageTimer: session.fixedCadenceConfiguration.singleStageTimer
+                    )
+                }
+            }
+        )
+    }
+
+    private var runningPresetStages: [WorkoutStage] {
+        runningPresetSummary.compactMap { preset in
+            guard let bpm = BPM(preset.bpm) else { return nil }
+            return WorkoutStage(minutes: preset.minutes, bpm: bpm)
+        }
+    }
+
+    private var fixedTimerTitle: String {
+        session.fixedCadenceConfiguration.singleStageTimer.title
+    }
+
+    private var canStartWorkout: Bool {
+        guard session.state == .idle, session.error == nil else { return false }
+        if isStageTraining {
+            return (2...5).contains(session.stageTrainingStages.count)
+        }
+        return session.fixedCadenceConfiguration.bpm.isValidFixedCadence
     }
 
     var body: some View {
         AdaptiveLayoutReader(referenceWidth: 184) { adapt in
             ZStack {
                 Theme.background.ignoresSafeArea()
+                content(adapt: adapt)
 
-                if let error = session.error {
-                    playbackErrorView(error, adapt: adapt)
-                } else {
-                    TimelineView(.periodic(from: .now, by: 1)) { _ in
-                        sessionView(adapt: adapt)
-                    }
+                if showingSavedToast {
+                    Text("运动已保存")
+                        .font(.system(size: adapt(12), weight: .semibold, design: .rounded))
+                        .padding(.horizontal, adapt(10))
+                        .padding(.vertical, adapt(5))
+                        .background(Color.black.opacity(0.88), in: Capsule())
+                        .frame(maxHeight: .infinity, alignment: .top)
+                        .padding(.top, adapt(14))
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                        .accessibilityIdentifier("workoutSavedToast")
                 }
             }
         }
-        .focusable()
+        .focusable(crownAdjustmentEnabled)
         .digitalCrownRotation(
             crownBPM,
-            from: Double(BPM.minimum),
+            from: Double(BPM.fixedCadenceMinimum),
             through: Double(BPM.maximum),
             by: 1,
             sensitivity: .low,
             isContinuous: false,
-            isHapticFeedbackEnabled: true
+            isHapticFeedbackEnabled: crownAdjustmentEnabled
         )
         .task(id: session.state) {
             guard session.state == .playing else { return }
@@ -50,26 +138,27 @@ struct MetronomeView: View {
                 try? await Task.sleep(for: .seconds(1))
             }
         }
-        .onChange(of: session.state) { _, state in
-            if state == .idle {
-                showingStageProgress = false
+        .onChange(of: session.state) { oldState, newState in
+            if newState == .playing {
+                workoutPage = .first
+                withAnimation(.easeOut(duration: 0.18)) {
+                    showingSavedToast = false
+                }
+            } else if newState == .idle {
+                workoutPage = .first
+                showingEndConfirmation = false
+                if oldState != .idle, session.error == nil {
+                    showSavedToast()
+                }
             }
         }
         .confirmationDialog(
-            "结束节拍会话？",
+            "结束本次运动？",
             isPresented: $showingEndConfirmation,
             titleVisibility: .visible
         ) {
-            Button("结束", role: .destructive, action: endSession)
+            Button("结束并保存", role: .destructive, action: endWorkout)
             Button("取消", role: .cancel) {}
-        } message: {
-            Text("确定结束本次节拍会话吗？")
-        }
-        .sheet(isPresented: $showingRhythmSelection) {
-            WatchRhythmSelectionView(
-                session: session,
-                isPresented: $showingRhythmSelection
-            )
         }
         .sheet(isPresented: $showingSessionTimer) {
             WatchSessionTimerSelectionView(
@@ -79,190 +168,398 @@ struct MetronomeView: View {
         }
     }
 
-    private func sessionView(adapt: AdaptiveLayout) -> some View {
-        Group {
-            if session.state != .idle, showingStageProgress, isMultiStage {
-                stageProgressView(adapt: adapt)
-            } else {
-                executionView(adapt: adapt)
-            }
+    @ViewBuilder
+    private func content(adapt: AdaptiveLayout) -> some View {
+        if let countdownSeconds {
+            countdownView(seconds: countdownSeconds, adapt: adapt)
+        } else if let decision = session.completionDecision {
+            completionDecisionView(decision, adapt: adapt)
+        } else if let error = session.error {
+            playbackErrorView(error, adapt: adapt)
+        } else if session.state == .idle {
+            standbyView(adapt: adapt)
+        } else {
+            workoutView(adapt: adapt)
         }
-        .contentShape(Rectangle())
-        .simultaneousGesture(stageProgressSwipe)
     }
 
-    private func executionView(adapt: AdaptiveLayout) -> some View {
-        VStack(spacing: adapt(6)) {
-            if session.state == .idle {
-                Button {
-                    showingRhythmSelection = true
-                } label: {
-                    Text(session.currentRhythm.displayName)
-                        .font(.system(size: adapt(13), weight: .semibold, design: .rounded))
-                        .foregroundStyle(Color.primary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("currentRhythmButton")
-            } else {
-                Text(statusTitle)
-                    .font(.system(size: adapt(13), weight: .semibold, design: .rounded))
+    private func standbyView(adapt: AdaptiveLayout) -> some View {
+        WatchTwoPagePager(page: $standbyPage) {
+            runningPage(adapt: adapt)
+        } second: {
+            settingsPage(adapt: adapt)
+        }
+    }
+
+    private func runningPage(adapt: AdaptiveLayout) -> some View {
+        VStack(spacing: adapt(4)) {
+            Spacer(minLength: 0)
+
+            if isStageTraining {
+                Text("阶段训练")
+                    .font(.system(size: adapt(17), weight: .semibold, design: .rounded))
                     .foregroundStyle(Theme.accent)
+                    .accessibilityIdentifier("stageTrainingStandbyTitle")
+
+                HStack(alignment: .lastTextBaseline, spacing: adapt(4)) {
+                    Text(session.bpm.value, format: .number)
+                        .font(.system(size: adapt(43), weight: .bold, design: .rounded))
+                        .minimumScaleFactor(0.75)
+                    Text("spm 起")
+                        .font(.system(size: adapt(11), design: .rounded))
+                        .foregroundStyle(.secondary)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("stageTrainingFirstBPM")
+            } else {
+                HStack(alignment: .lastTextBaseline, spacing: adapt(4)) {
+                    Text(session.bpm.value, format: .number)
+                        .font(.system(size: adapt(55), weight: .bold, design: .rounded))
+                        .minimumScaleFactor(0.72)
+                        .accessibilityIdentifier("bpmValue")
+                    Text("spm")
+                        .font(.system(size: adapt(11), design: .rounded))
+                        .foregroundStyle(.secondary)
+                }
+
+                Text("旋转表冠调节")
+                    .font(.system(size: adapt(10), design: .rounded))
+                    .foregroundStyle(.secondary)
             }
 
             Spacer(minLength: 0)
 
-            HStack(alignment: .lastTextBaseline, spacing: adapt(4)) {
-                Text(session.bpm.value, format: .number)
-                    .font(.system(size: adapt(56), weight: .bold, design: .rounded))
-                    .minimumScaleFactor(0.75)
-                    .accessibilityIdentifier("bpmValue")
-                Text("spm")
-                    .font(.system(size: adapt(11), design: .rounded))
-                    .foregroundStyle(.secondary)
-                    .accessibilityIdentifier("bpmUnit")
-            }
+            capsuleButton(
+                title: "开始",
+                systemImage: "play.fill",
+                background: Theme.accent,
+                foreground: Theme.onAccent,
+                height: adapt(44),
+                fontSize: adapt(16),
+                action: beginCountdown
+            )
+            .disabled(!canStartWorkout)
+            .accessibilityIdentifier("startButton")
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.horizontal, adapt(10))
+        .padding(.top, adapt(4))
+        .padding(.bottom, adapt(22))
+        .accessibilityIdentifier("standbyRunningPage")
+    }
 
-            if session.state == .idle, session.currentRhythm.isSingleStage {
+    private func settingsPage(adapt: AdaptiveLayout) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: adapt(8)) {
+                Toggle("阶段训练", isOn: stageTrainingBinding)
+                    .font(.system(size: adapt(12), weight: .semibold, design: .rounded))
+                    .tint(Theme.accent)
+                    .accessibilityIdentifier("stageTrainingToggle")
+
+                VStack(alignment: .leading, spacing: adapt(3)) {
+                    HStack {
+                        Text("跑步预设")
+                            .font(.system(size: adapt(12), weight: .semibold, design: .rounded))
+                        Spacer(minLength: 0)
+                        Text("只读")
+                            .font(.system(size: adapt(9), design: .rounded))
+                            .foregroundStyle(.secondary)
+                    }
+
+                    ForEach(0..<runningPresetSummary.count, id: \.self) { index in
+                        let preset = runningPresetSummary[index]
+                        HStack(spacing: adapt(4)) {
+                            Text("阶段 \(index + 1)")
+                            Spacer(minLength: 0)
+                            Text("\(preset.minutes) 分钟 · \(preset.bpm) spm")
+                        }
+                        .font(.system(size: adapt(10), design: .rounded))
+                        .foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.vertical, adapt(2))
+                .accessibilityIdentifier("runningPresetSummary")
+
                 Button {
                     showingSessionTimer = true
                 } label: {
-                    Text("计时 \(session.singleStageTimer.title)")
-                        .font(.system(size: adapt(11), weight: .semibold, design: .rounded))
-                        .foregroundStyle(Theme.onSecondaryButton)
-                        .padding(.horizontal, adapt(8))
-                        .padding(.vertical, adapt(3))
-                        .background(Theme.secondaryButton, in: Capsule())
+                    HStack(spacing: adapt(5)) {
+                        VStack(alignment: .leading, spacing: adapt(1)) {
+                            Text("单段计时")
+                                .font(.system(size: adapt(12), weight: .semibold, design: .rounded))
+                            Text(isStageTraining ? "切换回固定步频后生效" : fixedTimerTitle)
+                                .font(.system(size: adapt(9), design: .rounded))
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: adapt(9), weight: .semibold))
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 .buttonStyle(.plain)
-                .accessibilityIdentifier("sessionTimerPicker")
-            }
+                .disabled(isStageTraining)
+                .opacity(isStageTraining ? 0.55 : 1)
+                .accessibilityIdentifier("singleStageTimerEntry")
 
-            if session.state != .idle {
-                Text("运动 \(formattedDuration(session.executionDurationSeconds))")
-                    .font(.system(size: adapt(12), weight: .medium, design: .rounded))
-                    .monospacedDigit()
+                Text("自定义阶段请前往 iPhone App")
+                    .font(.system(size: adapt(9), design: .rounded))
                     .foregroundStyle(.secondary)
-                    .accessibilityIdentifier("executionDurationValue")
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("editStagesOnPhoneHint")
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, adapt(9))
+            .padding(.top, adapt(4))
+            .padding(.bottom, adapt(23))
+        }
+        .accessibilityIdentifier("standbySettingsPage")
+    }
 
-            if isMultiStage {
-                VStack(spacing: adapt(1)) {
-                    Text(session.currentStageName ?? "")
-                        .font(.system(size: adapt(13), weight: .semibold, design: .rounded))
-                        .foregroundStyle(Theme.accent)
-                        .lineLimit(1)
-                        .accessibilityIdentifier("currentStageName")
-                    Text("剩余 \(formattedDuration(session.stageRemainingSeconds))")
-                        .font(.system(size: adapt(11), design: .rounded))
+    private func workoutView(adapt: AdaptiveLayout) -> some View {
+        WatchTwoPagePager(page: $workoutPage) {
+            workoutDataPage(adapt: adapt)
+        } second: {
+            workoutControlPage(adapt: adapt)
+        }
+    }
+
+    private func workoutDataPage(adapt: AdaptiveLayout) -> some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            VStack(spacing: adapt(5)) {
+                HStack(alignment: .top) {
+                    Text("T")
+                        .font(.system(size: adapt(10), weight: .bold, design: .rounded))
+                        .foregroundStyle(Theme.onAccent)
+                        .frame(width: adapt(18), height: adapt(18))
+                        .background(Theme.accent, in: RoundedRectangle(cornerRadius: adapt(5)))
+                        .accessibilityLabel("Ticky")
+
+                    Spacer(minLength: 0)
+
+                    Text(context.date, format: .dateTime.hour().minute())
+                        .font(.system(size: adapt(10), weight: .medium, design: .rounded))
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
-                        .accessibilityIdentifier("stageRemainingValue")
+                }
+
+                Text(formattedDuration(session.executionDurationSeconds))
+                    .font(.system(size: adapt(36), weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(Theme.workoutTime)
+                    .minimumScaleFactor(0.75)
+                    .accessibilityIdentifier("workoutDuration")
+
+                VStack(spacing: adapt(7)) {
+                    metricRow(
+                        WatchMetric(id: "distance", value: "--", unit: "公里", name: "公里", symbol: nil),
+                        WatchMetric(id: "energy", value: "--", unit: "千卡", name: "千卡", symbol: nil),
+                        adapt: adapt
+                    )
+                    metricRow(
+                        WatchMetric(id: "pace", value: "--", unit: "/公里", name: "配速", symbol: nil),
+                        WatchMetric(id: "heartRate", value: "--", unit: "次/分", name: "实时心率", symbol: "heart.fill"),
+                        adapt: adapt
+                    )
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .padding(.horizontal, adapt(9))
+            .padding(.top, adapt(6))
+            .padding(.bottom, adapt(23))
+        }
+        .accessibilityIdentifier("workoutDataPage")
+    }
 
-            if session.state == .idle {
-                Text("旋转表冠调节")
-                    .font(.system(size: adapt(11), design: .rounded))
+    private func metricRow(
+        _ first: WatchMetric,
+        _ second: WatchMetric,
+        adapt: AdaptiveLayout
+    ) -> some View {
+        HStack(spacing: adapt(8)) {
+            metricCell(first, adapt: adapt)
+            metricCell(second, adapt: adapt)
+        }
+    }
+
+    private func metricCell(_ metric: WatchMetric, adapt: AdaptiveLayout) -> some View {
+        VStack(alignment: .leading, spacing: adapt(1)) {
+            HStack(alignment: .firstTextBaseline, spacing: adapt(2)) {
+                Text(metric.value)
+                    .font(.system(size: adapt(23), weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white)
+                Text(metric.unit)
+                    .font(.system(size: adapt(9), design: .rounded))
                     .foregroundStyle(.secondary)
             }
+            .monospacedDigit()
 
-            if isMultiStage {
-                Text("左滑查看阶段")
-                    .font(.system(size: adapt(10), design: .rounded))
+            HStack(spacing: adapt(2)) {
+                if let symbol = metric.symbol {
+                    Image(systemName: symbol)
+                        .foregroundStyle(.red)
+                }
+                Text(metric.name)
                     .foregroundStyle(.secondary)
-                    .accessibilityIdentifier("showStageProgressHint")
             }
+            .font(.system(size: adapt(9), design: .rounded))
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("metric_\(metric.id)")
+    }
+
+    private func workoutControlPage(adapt: AdaptiveLayout) -> some View {
+        VStack(spacing: adapt(5)) {
+            Text(session.state == .playing ? "运动中" : "已暂停")
+                .font(.system(size: adapt(11), weight: .semibold, design: .rounded))
+                .foregroundStyle(Theme.accent)
 
             Spacer(minLength: 0)
 
-            if session.state == .idle {
-                startButton(adapt: adapt)
-            } else {
-                sessionControls(adapt: adapt)
-            }
-        }
-        .padding(.horizontal, adapt(12))
-        .padding(.vertical, adapt(4))
-    }
-
-    private func stageProgressView(adapt: AdaptiveLayout) -> some View {
-        let stages = session.activeSnapshot?.rhythm.stages ?? []
-
-        return VStack(alignment: .leading, spacing: adapt(6)) {
-            HStack {
-                Text("阶段进度")
-                    .font(.system(size: adapt(13), weight: .semibold, design: .rounded))
-                    .foregroundStyle(Theme.accent)
-                Spacer(minLength: 0)
-                Text("\(session.activeStageIndex + 1)/\(stages.count)")
-                    .font(.system(size: adapt(11), weight: .medium, design: .rounded))
-                    .monospacedDigit()
+            HStack(alignment: .lastTextBaseline, spacing: adapt(3)) {
+                Text(session.bpm.value, format: .number)
+                    .font(.system(size: adapt(44), weight: .bold, design: .rounded))
+                    .minimumScaleFactor(0.72)
+                    .accessibilityIdentifier("workoutCurrentSPM")
+                Text("spm")
+                    .font(.system(size: adapt(10), design: .rounded))
+                    .foregroundStyle(.secondary)
             }
 
-            ScrollView {
-                VStack(spacing: adapt(5)) {
-                    ForEach(Array(stages.enumerated()), id: \.element.id) { index, stage in
-                        HStack(spacing: adapt(5)) {
-                            Circle()
-                                .fill(index == session.activeStageIndex ? Theme.accent : Color.secondary)
-                                .frame(width: adapt(5), height: adapt(5))
-                            Text(stage.name)
-                                .font(.system(size: adapt(12), weight: .semibold, design: .rounded))
-                                .lineLimit(1)
-                            Spacer(minLength: 0)
-                            Text("\(stage.bpm.value)")
-                                .font(.system(size: adapt(10), design: .rounded))
-                                .monospacedDigit()
-                        }
-                        .foregroundStyle(
-                            index == session.activeStageIndex ? Color.primary : Color.secondary
-                        )
-                        .accessibilityElement(children: .combine)
-                        .accessibilityIdentifier("stageProgressRow_\(index)")
-                        .accessibilityValue(
-                            index == session.activeStageIndex ? "当前阶段" : "未开始或已完成"
-                        )
-                    }
-                }
-            }
-
-            Text("右滑返回")
-                .font(.system(size: adapt(10), design: .rounded))
+            Text(crownHint)
+                .font(.system(size: adapt(9), design: .rounded))
                 .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .center)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Spacer(minLength: 0)
+
+            HStack(spacing: adapt(7)) {
+                capsuleButton(
+                    title: session.state == .playing ? "暂停" : "继续",
+                    systemImage: session.state == .playing ? "pause.fill" : "play.fill",
+                    background: Theme.accent,
+                    foreground: Theme.onAccent,
+                    height: adapt(46),
+                    fontSize: adapt(13),
+                    action: togglePlayback
+                )
+                .accessibilityIdentifier(
+                    session.state == .playing ? "pauseButton" : "resumeButton"
+                )
+
+                capsuleButton(
+                    title: "结束",
+                    systemImage: "stop.fill",
+                    background: Theme.secondaryButton,
+                    foreground: Theme.onSecondaryButton,
+                    height: adapt(46),
+                    fontSize: adapt(13),
+                    action: { showingEndConfirmation = true }
+                )
+                .accessibilityIdentifier("endButton")
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.horizontal, adapt(9))
+        .padding(.top, adapt(5))
+        .padding(.bottom, adapt(23))
+        .accessibilityIdentifier("workoutControlPage")
+    }
+
+    private var crownHint: String {
+        if session.state == .playing {
+            return "播放中不可调速"
+        }
+        if isStageTraining {
+            return "阶段步频请在 iPhone 调整"
+        }
+        return "旋转表冠调速"
+    }
+
+    private func countdownView(seconds: Int, adapt: AdaptiveLayout) -> some View {
+        let remaining = max(1, seconds)
+        let progress = CGFloat(4 - remaining) / 3.0
+
+        return VStack {
+            Spacer(minLength: 0)
+
+            ZStack {
+                Circle()
+                    .stroke(Theme.secondaryButton, lineWidth: adapt(7))
+                Circle()
+                    .trim(from: 0, to: progress)
+                    .stroke(Theme.accent, style: StrokeStyle(lineWidth: adapt(7), lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                Text(remaining, format: .number)
+                    .font(.system(size: adapt(52), weight: .bold, design: .rounded))
+                    .contentTransition(.numericText())
+            }
+            .frame(width: adapt(112), height: adapt(112))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(remaining) 秒倒计时")
+
+            Spacer(minLength: 0)
         }
         .padding(.horizontal, adapt(12))
-        .padding(.vertical, adapt(4))
-        .accessibilityIdentifier("stageProgress")
+        .allowsHitTesting(false)
+        .accessibilityIdentifier("workoutCountdown")
     }
 
-    private var stageProgressSwipe: some Gesture {
-        DragGesture(minimumDistance: 20)
-            .onEnded { value in
-                guard isMultiStage, session.state != .idle,
-                      abs(value.translation.width) > abs(value.translation.height) else {
-                    return
-                }
+    private func completionDecisionView(
+        _ decision: WorkoutCompletionDecision,
+        adapt: AdaptiveLayout
+    ) -> some View {
+        VStack(spacing: adapt(7)) {
+            Spacer(minLength: 0)
 
-                withAnimation(.easeInOut(duration: 0.2)) {
-                    if value.translation.width < -30 {
-                        showingStageProgress = true
-                    } else if value.translation.width > 30 {
-                        showingStageProgress = false
-                    }
-                }
-            }
+            Text(decisionTitle(for: decision.reason))
+                .font(.system(size: adapt(17), weight: .bold, design: .rounded))
+                .multilineTextAlignment(.center)
+                .accessibilityIdentifier("completionDecisionTitle")
+
+            Text("要继续运动吗？")
+                .font(.system(size: adapt(11), design: .rounded))
+                .foregroundStyle(.secondary)
+
+            Spacer(minLength: 0)
+
+            capsuleButton(
+                title: "继续运动",
+                systemImage: "play.fill",
+                background: Theme.accent,
+                foreground: Theme.onAccent,
+                height: adapt(42),
+                fontSize: adapt(14),
+                action: { resolveCompletion(.continueWorkout) }
+            )
+            .accessibilityIdentifier("completionContinueButton")
+
+            capsuleButton(
+                title: "结束并保存",
+                systemImage: "stop.fill",
+                background: Theme.secondaryButton,
+                foreground: Theme.onSecondaryButton,
+                height: adapt(38),
+                fontSize: adapt(12),
+                action: { resolveCompletion(.finishAndSave) }
+            )
+            .accessibilityIdentifier("completionFinishButton")
+        }
+        .padding(.horizontal, adapt(12))
+        .padding(.top, adapt(9))
+        .padding(.bottom, adapt(8))
+        .accessibilityIdentifier("workoutCompletionDecision")
     }
 
-    private var isMultiStage: Bool {
-        (session.activeSnapshot?.rhythm.stages.count ?? 0) > 1
-    }
-
-    private func formattedDuration(_ seconds: TimeInterval) -> String {
-        let totalSeconds = max(0, Int(seconds.rounded(.down)))
-        return String(format: "%02d:%02d", totalSeconds / 60, totalSeconds % 60)
+    private func decisionTitle(for reason: WorkoutCompletionReason) -> String {
+        switch reason {
+        case .stageTrainingCompleted:
+            "阶段训练已完成"
+        case .singleStageTimerCompleted:
+            "本次计时已完成"
+        }
     }
 
     private func playbackErrorView(
@@ -273,7 +570,7 @@ struct MetronomeView: View {
             ? "请连接耳机"
             : "无法播放节拍"
 
-        return VStack(spacing: adapt(10)) {
+        return VStack(spacing: adapt(9)) {
             Spacer(minLength: 0)
 
             Text(message)
@@ -288,7 +585,7 @@ struct MetronomeView: View {
             if error == .audioPlaybackFailed,
                let diagnostic = session.audioPlaybackFailureDiagnostic {
                 Text(diagnostic)
-                    .font(.system(size: adapt(9), design: .monospaced))
+                    .font(.system(size: adapt(8), design: .monospaced))
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .lineLimit(5)
@@ -300,87 +597,29 @@ struct MetronomeView: View {
 
             capsuleButton(
                 title: "重试",
+                systemImage: "arrow.clockwise",
                 background: Theme.accent,
                 foreground: Theme.onAccent,
-                height: adapt(46),
-                fontSize: adapt(17),
-                action: session.retry
+                height: adapt(42),
+                fontSize: adapt(15),
+                action: retryWorkout
             )
             .accessibilityIdentifier("retryButton")
 
-            Button(action: session.dismissError) {
-                Text("返回")
-                    .font(.system(size: adapt(15), weight: .medium, design: .rounded))
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            Button("返回") {
+                session.dismissError()
             }
-            .buttonStyle(.plain)
-            .frame(height: adapt(44))
+            .font(.system(size: adapt(13), weight: .medium, design: .rounded))
+            .foregroundStyle(.secondary)
             .accessibilityIdentifier("returnButton")
         }
         .padding(.horizontal, adapt(12))
-        .padding(.vertical, adapt(4))
-    }
-
-    private var statusTitle: String {
-        switch session.state {
-        case .idle:
-            "Ticky"
-        case .playing:
-            "节拍中"
-        case .paused:
-            "已暂停"
-        }
-    }
-
-    private func startButton(adapt: AdaptiveLayout) -> some View {
-        capsuleButton(
-            title: "开始",
-            background: Theme.accent,
-            foreground: Theme.onAccent,
-            height: adapt(50),
-            fontSize: adapt(17),
-            action: session.start
-        )
-        .accessibilityIdentifier("startButton")
-    }
-
-    private func sessionControls(adapt: AdaptiveLayout) -> some View {
-        GeometryReader { proxy in
-            let spacing = adapt(6)
-            let availableWidth = max(0, proxy.size.width - spacing)
-
-            HStack(spacing: spacing) {
-                capsuleButton(
-                    title: session.state == .playing ? "暂停" : "继续",
-                    background: Theme.accent,
-                    foreground: Theme.onAccent,
-                    height: adapt(50),
-                    fontSize: adapt(17),
-                    action: togglePlayback
-                )
-                .frame(width: availableWidth * 2 / 3)
-                .accessibilityIdentifier(
-                    session.state == .playing ? "pauseButton" : "resumeButton"
-                )
-
-                capsuleButton(
-                    title: "结束",
-                    background: Theme.secondaryButton,
-                    foreground: Theme.onSecondaryButton,
-                    height: adapt(50),
-                    fontSize: adapt(17),
-                    action: { showingEndConfirmation = true }
-                )
-                .frame(width: availableWidth / 3)
-                .accessibilityIdentifier("endButton")
-            }
-        }
-        .frame(height: adapt(50))
+        .padding(.vertical, adapt(5))
     }
 
     private func capsuleButton(
         title: String,
+        systemImage: String,
         background: Color,
         foreground: Color,
         height: CGFloat,
@@ -388,18 +627,44 @@ struct MetronomeView: View {
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            Text(title)
-                .font(.system(size: fontSize, weight: .semibold, design: .rounded))
-                .foregroundStyle(foreground)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(background)
-                .clipShape(Capsule())
+            HStack(spacing: 5) {
+                Image(systemName: systemImage)
+                Text(title)
+            }
+            .font(.system(size: fontSize, weight: .semibold, design: .rounded))
+            .foregroundStyle(foreground)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(background, in: Capsule())
         }
         .buttonStyle(.plain)
         .frame(height: height)
     }
 
+    private func beginCountdown() {
+        guard countdownSeconds == nil,
+              canStartWorkout,
+              session.makeExecutionSnapshot() != nil else {
+            return
+        }
+
+        withAnimation(.easeOut(duration: 0.18)) {
+            showingSavedToast = false
+        }
+        countdownSeconds = 3
+
+        Task { @MainActor in
+            for remaining in [3, 2, 1] {
+                countdownSeconds = remaining
+                try? await Task.sleep(for: .seconds(1))
+            }
+            countdownSeconds = nil
+            _ = session.startWorkout()
+        }
+    }
+
     private func togglePlayback() {
+        guard session.completionDecision == nil else { return }
+
         do {
             if session.state == .playing {
                 try session.pause()
@@ -409,10 +674,110 @@ struct MetronomeView: View {
         } catch {}
     }
 
-    private func endSession() {
+    private func endWorkout() {
         do {
             try session.end()
         } catch {}
+    }
+
+    private func resolveCompletion(_ action: WorkoutCompletionAction) {
+        do {
+            _ = try session.resolveWorkoutCompletion(action)
+        } catch {}
+    }
+
+    private func retryWorkout() {
+        session.dismissError()
+        beginCountdown()
+    }
+
+    private func showSavedToast() {
+        withAnimation(.easeOut(duration: 0.18)) {
+            showingSavedToast = true
+        }
+
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(2))
+            withAnimation(.easeIn(duration: 0.18)) {
+                showingSavedToast = false
+            }
+        }
+    }
+
+    private func formattedDuration(_ seconds: TimeInterval) -> String {
+        let totalSeconds = max(0, Int(seconds.rounded(.down)))
+        if totalSeconds >= 3600 {
+            return String(
+                format: "%02d:%02d:%02d",
+                totalSeconds / 3600,
+                (totalSeconds % 3600) / 60,
+                totalSeconds % 60
+            )
+        }
+        return String(format: "%02d:%02d", totalSeconds / 60, totalSeconds % 60)
+    }
+}
+
+private struct WatchTwoPagePager<First: View, Second: View>: View {
+    @Binding var page: WatchTwoPage
+    private let first: First
+    private let second: Second
+
+    init(
+        page: Binding<WatchTwoPage>,
+        @ViewBuilder first: () -> First,
+        @ViewBuilder second: () -> Second
+    ) {
+        _page = page
+        self.first = first()
+        self.second = second()
+    }
+
+    var body: some View {
+        GeometryReader { geometry in
+            ZStack(alignment: .bottom) {
+                HStack(spacing: 0) {
+                    first
+                        .frame(width: geometry.size.width, height: geometry.size.height)
+                    second
+                        .frame(width: geometry.size.width, height: geometry.size.height)
+                }
+                .offset(x: -CGFloat(page.rawValue) * geometry.size.width)
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 18)
+                        .onEnded { value in
+                            guard abs(value.translation.width) > abs(value.translation.height),
+                                  abs(value.translation.width) > 24 else {
+                                return
+                            }
+
+                            let targetRawValue = value.translation.width < 0
+                                ? min(page.rawValue + 1, WatchTwoPage.second.rawValue)
+                                : max(page.rawValue - 1, WatchTwoPage.first.rawValue)
+                            guard let target = WatchTwoPage(rawValue: targetRawValue),
+                                  target != page else {
+                                return
+                            }
+                            withAnimation(.easeOut(duration: 0.18)) {
+                                page = target
+                            }
+                        }
+                )
+
+                HStack(spacing: 5) {
+                    ForEach(0..<2, id: \.self) { index in
+                        Circle()
+                            .fill(index == page.rawValue ? Theme.accent : Color.white.opacity(0.28))
+                            .frame(width: 5, height: 5)
+                    }
+                }
+                .padding(.bottom, 4)
+                .allowsHitTesting(false)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("第 \(page.rawValue + 1) 页，共 2 页")
+            }
+            .clipped()
+        }
     }
 }
 
@@ -430,7 +795,7 @@ private struct WatchSessionTimerSelectionView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("单段会话计时") {
+                Section("单段计时") {
                     timerOptionButton(.off)
                     ForEach(SingleStageSessionTimer.presets, id: \.self) { timer in
                         timerOptionButton(timer)
@@ -450,13 +815,13 @@ private struct WatchSessionTimerSelectionView: View {
                     .accessibilityIdentifier("sessionTimerCustomApplyButton")
                 }
             }
-            .navigationTitle("计时")
+            .navigationTitle("单段计时")
         }
     }
 
     private func timerOptionButton(_ timer: SingleStageSessionTimer) -> some View {
         Button {
-            session.setSingleStageTimer(timer)
+            guard session.setSingleStageTimer(timer) else { return }
             isPresented = false
         } label: {
             HStack {
@@ -477,74 +842,5 @@ private struct WatchSessionTimerSelectionView: View {
         case .minutes(let minutes):
             "sessionTimerOption\(minutes)"
         }
-    }
-}
-
-private struct WatchRhythmSelectionView: View {
-    let session: MetronomeSession
-    @Binding var isPresented: Bool
-
-    private var candidates: [RhythmCandidate] {
-        RecentRhythmCandidates(
-            currentSelection: session.currentRhythm,
-            sessionRecords: session.sessionRecords
-        ).candidates
-    }
-
-    var body: some View {
-        NavigationStack {
-            List(candidates) { candidate in
-                Button {
-                    switch candidate.source {
-                    case .recentSelection:
-                        isPresented = false
-                    case .recentUse:
-                        guard let recordID = candidate.recordID,
-                              session.loadSessionRecord(id: recordID) == .selected
-                        else {
-                            return
-                        }
-                        isPresented = false
-                    }
-                } label: {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(candidate.rhythm.displayName)
-                            .font(.system(size: 15, weight: .semibold, design: .rounded))
-                        HStack(spacing: 4) {
-                            Text(candidate.source.displayName)
-                            Text("·")
-                            Text(candidate.rhythm.stageSummary)
-                        }
-                        .font(.system(size: 11, design: .rounded))
-                        .foregroundStyle(.secondary)
-                    }
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier(
-                    "rhythmSelectionRow_\(candidate.rhythm.id.uuidString)"
-                )
-            }
-            .navigationTitle("选择节奏")
-        }
-    }
-}
-
-private extension RhythmCandidateSource {
-    var displayName: String {
-        switch self {
-        case .recentSelection:
-            "最近选择"
-        case .recentUse:
-            "最近使用"
-        }
-    }
-}
-
-private extension Rhythm {
-    var stageSummary: String {
-        if let bpm = singleStageBPM {
-            return "\(bpm.value) BPM"
-        }
-        return "\(stages.count) 个阶段"
     }
 }
