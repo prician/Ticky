@@ -1,6 +1,6 @@
 import Foundation
 
-public enum SingleStageSessionTimer: Equatable, Hashable, Sendable {
+public enum SingleStageSessionTimer: Equatable, Hashable, Codable, Sendable {
     case off
     case minutes(Int)
 
