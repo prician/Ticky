@@ -101,11 +101,13 @@ public struct UserDefaultsBPMSyncStorage: BPMStorage,
         else {
             return []
         }
-        return records.sorted { $0.date > $1.date }
+        return SessionRecordRetention.keepingLatest(records)
     }
 
     nonisolated public func saveSessionRecords(_ records: [SessionRecord]) {
-        guard let data = try? JSONEncoder().encode(records.sorted { $0.date > $1.date }) else {
+        guard let data = try? JSONEncoder().encode(
+            SessionRecordRetention.keepingLatest(records)
+        ) else {
             return
         }
         defaults.set(data, forKey: Self.sessionRecordsKey)
