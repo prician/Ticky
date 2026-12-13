@@ -70,10 +70,14 @@ struct TickyPhoneApp: App {
 
 private struct PhoneTabShell: View {
     let session: MetronomeSession
+    @State private var stageTrainingConfiguration = V3StageTrainingConfiguration()
 
     var body: some View {
         TabView {
-            PhoneHomeView(session: session)
+            PhoneHomeView(
+                session: session,
+                stageTrainingConfiguration: $stageTrainingConfiguration
+            )
                 .tabItem {
                     Label("首页", systemImage: "house")
                 }
@@ -89,8 +93,10 @@ private struct PhoneTabShell: View {
 
 private struct PhoneHomeView: View {
     let session: MetronomeSession
+    @Binding var stageTrainingConfiguration: V3StageTrainingConfiguration
 
     @State private var showingTimerSelection = false
+    @State private var showingStageTrainingSettings = false
     @State private var showingWorkoutFlow = false
     @State private var isCountingDown = false
     @State private var toastMessage: String?
@@ -129,6 +135,12 @@ private struct PhoneHomeView: View {
                 isPresented: $showingTimerSelection
             )
         }
+        .sheet(isPresented: $showingStageTrainingSettings) {
+            V3StageTrainingSettingsView(
+                configuration: $stageTrainingConfiguration,
+                session: session
+            )
+        }
         .fullScreenCover(isPresented: $showingWorkoutFlow) {
             Group {
                 if isCountingDown {
@@ -136,10 +148,17 @@ private struct PhoneHomeView: View {
                         finishCountdown()
                     }
                 } else if session.state != .idle {
-                    PhoneWorkoutView(
-                        session: session,
-                        onFinished: finishWorkout
-                    )
+                    if session.executionSnapshot?.mode == .stageTraining {
+                        V3StageTrainingWorkoutView(
+                            session: session,
+                            onExit: finishWorkout
+                        )
+                    } else {
+                        PhoneWorkoutView(
+                            session: session,
+                            onFinished: finishWorkout
+                        )
+                    }
                 } else {
                     Color.black.ignoresSafeArea()
                 }
@@ -150,25 +169,33 @@ private struct PhoneHomeView: View {
 
     private var standbyView: some View {
         ScrollView {
-            VStack(spacing: 24) {
+            VStack(spacing: 20) {
                 VStack(spacing: 4) {
-                    Text("固定步频")
+                    Text(stageTrainingConfiguration.isEnabled ? "阶段步频训练" : "固定步频")
                         .font(.system(size: 14, weight: .semibold, design: .rounded))
                         .foregroundStyle(Theme.phoneText.opacity(0.56))
 
-                    Text("直接设置本次步频")
+                    Text(stageTrainingConfiguration.isEnabled ? "按阶段顺序完成训练" : "直接设置本次步频")
                         .font(.system(size: 13, weight: .regular, design: .rounded))
                         .foregroundStyle(Theme.phoneText.opacity(0.42))
                 }
-                .padding(.top, 18)
+                .padding(.top, 10)
+
+                V3StageTrainingHomeSection(
+                    configuration: $stageTrainingConfiguration,
+                    session: session,
+                    openSettings: { showingStageTrainingSettings = true }
+                )
 
                 HStack(alignment: .center, spacing: 24) {
-                    bpmAdjustmentButton(
-                        systemName: "minus",
-                        label: "减少 spm",
-                        identifier: "bpmDecreaseButton",
-                        target: fixedBPM - 1
-                    )
+                    if !stageTrainingConfiguration.isEnabled {
+                        bpmAdjustmentButton(
+                            systemName: "minus",
+                            label: "减少 spm",
+                            identifier: "bpmDecreaseButton",
+                            target: fixedBPM - 1
+                        )
+                    }
 
                     HStack(alignment: .lastTextBaseline, spacing: 6) {
                         Text(fixedBPM, format: .number)
@@ -183,30 +210,34 @@ private struct PhoneHomeView: View {
                             .accessibilityIdentifier("cadenceUnit")
                     }
 
-                    bpmAdjustmentButton(
-                        systemName: "plus",
-                        label: "增加 spm",
-                        identifier: "bpmIncreaseButton",
-                        target: fixedBPM + 1
-                    )
+                    if !stageTrainingConfiguration.isEnabled {
+                        bpmAdjustmentButton(
+                            systemName: "plus",
+                            label: "增加 spm",
+                            identifier: "bpmIncreaseButton",
+                            target: fixedBPM + 1
+                        )
+                    }
                 }
 
-                Slider(
-                    value: Binding(
-                        get: { Double(fixedBPM) },
-                        set: { setFixedBPM(Int($0.rounded())) }
-                    ),
-                    in: Double(BPM.fixedCadenceMinimum)...Double(BPM.maximum),
-                    step: 1
-                )
-                .tint(Theme.accent)
-                .accessibilityLabel("spm")
-                .accessibilityIdentifier("bpmSlider")
-                .padding(.horizontal, 8)
+                if !stageTrainingConfiguration.isEnabled {
+                    Slider(
+                        value: Binding(
+                            get: { Double(fixedBPM) },
+                            set: { setFixedBPM(Int($0.rounded())) }
+                        ),
+                        in: Double(BPM.fixedCadenceMinimum)...Double(BPM.maximum),
+                        step: 1
+                    )
+                    .tint(Theme.accent)
+                    .accessibilityLabel("spm")
+                    .accessibilityIdentifier("bpmSlider")
+                    .padding(.horizontal, 8)
 
-                timerSection
+                    timerSection
+                }
 
-                Button(action: startCountdown) {
+                Button(action: startStandbyWorkout) {
                     Text("开始")
                         .font(.system(size: 19, weight: .semibold, design: .rounded))
                         .foregroundStyle(Theme.onAccent)
@@ -215,8 +246,12 @@ private struct PhoneHomeView: View {
                         .background(Theme.accent, in: Capsule())
                 }
                 .buttonStyle(.plain)
-                .accessibilityIdentifier("startButton")
-                .padding(.top, 8)
+                .accessibilityIdentifier(
+                    stageTrainingConfiguration.isEnabled
+                        ? "stageTrainingStartButton"
+                        : "startButton"
+                )
+                .padding(.top, 4)
 
                 Spacer(minLength: 20)
             }
@@ -304,12 +339,30 @@ private struct PhoneHomeView: View {
         session.setBPM(clamped)
     }
 
+    private func startStandbyWorkout() {
+        if stageTrainingConfiguration.isEnabled {
+            startStageTrainingCountdown()
+        } else {
+            startCountdown()
+        }
+    }
+
     private func startCountdown() {
         guard let bpm = BPM(fixedBPM),
               session.configureFixedCadence(
                 bpm: bpm,
                 singleStageTimer: session.singleStageTimer
               ) else {
+            return
+        }
+        isCountingDown = true
+        showingWorkoutFlow = true
+    }
+
+    private func startStageTrainingCountdown() {
+        stageTrainingConfiguration.ensureDefaultStages()
+        guard let stages = stageTrainingConfiguration.workoutStages,
+              session.configureStageTraining(stages) else {
             return
         }
         isCountingDown = true

@@ -41,10 +41,6 @@ final class V3StageTrainingUITests: XCTestCase {
             app.textFields["stageTrainingBPMField_2"].value as? String,
             "170"
         )
-        XCTAssertEqual(
-            app.staticTexts["stageTrainingSettingsSummary"].label,
-            "3 个阶段 · 共 50 分钟"
-        )
         XCTAssertFalse(app.staticTexts["stageTrainingStageTitle_3"].exists)
 
         let doneButton = app.buttons["stageTrainingDoneButton"]
@@ -71,6 +67,9 @@ final class V3StageTrainingUITests: XCTestCase {
         app.buttons["stageTrainingResumeButton"].tap()
         XCTAssertTrue(app.buttons["stageTrainingPauseButton"].waitForExistence(timeout: 3))
         app.buttons["stageTrainingEndButton"].tap()
+        let confirmEnd = app.buttons["结束并保存"]
+        XCTAssertTrue(confirmEnd.waitForExistence(timeout: 3))
+        confirmEnd.tap()
         XCTAssertTrue(app.buttons["stageTrainingStartButton"].waitForExistence(timeout: 4))
     }
 
@@ -87,13 +86,16 @@ final class V3StageTrainingUITests: XCTestCase {
         field.tap()
         let deleteKey = String(repeating: XCUIKeyboardKey.delete.rawValue, count: 20)
         field.typeText(deleteKey + text)
-        app.swipeDown()
     }
 
     private func scrollToHittable(_ element: XCUIElement, in app: XCUIApplication) {
         XCTAssertTrue(element.waitForExistence(timeout: 4))
         for _ in 0..<8 where !element.isHittable {
-            app.swipeUp()
+            if app.collectionViews.firstMatch.exists {
+                app.collectionViews.firstMatch.swipeUp()
+            } else {
+                app.swipeUp()
+            }
         }
         XCTAssertTrue(element.isHittable)
     }

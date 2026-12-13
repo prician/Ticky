@@ -479,6 +479,8 @@ struct V3StageTrainingWorkoutView: View {
     let onStartRequested: (() -> Void)?
     let onExit: (() -> Void)?
 
+    @State private var showingEndConfirmation = false
+
     init(
         session: MetronomeSession,
         onStartRequested: (() -> Void)? = nil,
@@ -527,6 +529,14 @@ struct V3StageTrainingWorkoutView: View {
                 session.refreshExecutionProgress()
                 try? await Task.sleep(for: .seconds(1))
             }
+        }
+        .confirmationDialog(
+            "结束本次运动？",
+            isPresented: $showingEndConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("结束并保存", role: .destructive, action: endWorkout)
+            Button("取消", role: .cancel) {}
         }
     }
 
@@ -620,7 +630,7 @@ struct V3StageTrainingWorkoutView: View {
                 background: Theme.secondaryButton,
                 foreground: Theme.onSecondaryButton,
                 adapt: adapt,
-                action: endWorkout
+                action: { showingEndConfirmation = true }
             )
         }
     }
