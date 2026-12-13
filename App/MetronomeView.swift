@@ -7,16 +7,9 @@ private enum WatchTwoPage: Int {
     case second = 1
 }
 
-private struct WatchMetric: Identifiable {
-    let id: String
-    let value: String
-    let unit: String
-    let name: String
-    let symbol: String?
-}
-
 struct MetronomeView: View {
     let session: MetronomeSession
+    let workoutRuntime: V3WorkoutRuntime
     @State private var standbyPage = WatchTwoPage.first
     @State private var workoutPage = WatchTwoPage.first
     @State private var countdownSeconds: Int? = nil
@@ -107,7 +100,17 @@ struct MetronomeView: View {
                 Theme.background.ignoresSafeArea()
                 content(adapt: adapt)
 
-                if showingSavedToast {
+                if let toastMessage = workoutRuntime.toastMessage {
+                    Text(toastMessage)
+                        .font(.system(size: adapt(12), weight: .semibold, design: .rounded))
+                        .padding(.horizontal, adapt(10))
+                        .padding(.vertical, adapt(5))
+                        .background(Color.black.opacity(0.88), in: Capsule())
+                        .frame(maxHeight: .infinity, alignment: .top)
+                        .padding(.top, adapt(14))
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                        .accessibilityIdentifier("healthWritebackToast")
+                } else if showingSavedToast {
                     Text("运动已保存")
                         .font(.system(size: adapt(12), weight: .semibold, design: .rounded))
                         .padding(.horizontal, adapt(10))
@@ -135,6 +138,7 @@ struct MetronomeView: View {
 
             while !Task.isCancelled, session.state == .playing {
                 session.refreshExecutionProgress()
+                await workoutRuntime.refreshMetrics()
                 try? await Task.sleep(for: .seconds(1))
             }
         }
@@ -350,18 +354,10 @@ struct MetronomeView: View {
                     .minimumScaleFactor(0.75)
                     .accessibilityIdentifier("workoutDuration")
 
-                VStack(spacing: adapt(7)) {
-                    metricRow(
-                        WatchMetric(id: "distance", value: "--", unit: "公里", name: "公里", symbol: nil),
-                        WatchMetric(id: "energy", value: "--", unit: "千卡", name: "千卡", symbol: nil),
-                        adapt: adapt
-                    )
-                    metricRow(
-                        WatchMetric(id: "pace", value: "--", unit: "/公里", name: "配速", symbol: nil),
-                        WatchMetric(id: "heartRate", value: "--", unit: "次/分", name: "实时心率", symbol: "heart.fill"),
-                        adapt: adapt
-                    )
-                }
+                V3WatchWorkoutMetricsView(
+                    presentation: workoutRuntime.metricsPresentation,
+                    adapt: adapt
+                )
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .padding(.horizontal, adapt(9))
@@ -369,44 +365,6 @@ struct MetronomeView: View {
             .padding(.bottom, adapt(23))
         }
         .accessibilityIdentifier("workoutDataPage")
-    }
-
-    private func metricRow(
-        _ first: WatchMetric,
-        _ second: WatchMetric,
-        adapt: AdaptiveLayout
-    ) -> some View {
-        HStack(spacing: adapt(8)) {
-            metricCell(first, adapt: adapt)
-            metricCell(second, adapt: adapt)
-        }
-    }
-
-    private func metricCell(_ metric: WatchMetric, adapt: AdaptiveLayout) -> some View {
-        VStack(alignment: .leading, spacing: adapt(1)) {
-            HStack(alignment: .firstTextBaseline, spacing: adapt(2)) {
-                Text(metric.value)
-                    .font(.system(size: adapt(23), weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white)
-                Text(metric.unit)
-                    .font(.system(size: adapt(9), design: .rounded))
-                    .foregroundStyle(.secondary)
-            }
-            .monospacedDigit()
-
-            HStack(spacing: adapt(2)) {
-                if let symbol = metric.symbol {
-                    Image(systemName: symbol)
-                        .foregroundStyle(.red)
-                }
-                Text(metric.name)
-                    .foregroundStyle(.secondary)
-            }
-            .font(.system(size: adapt(9), design: .rounded))
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("metric_\(metric.id)")
     }
 
     private func workoutControlPage(adapt: AdaptiveLayout) -> some View {
@@ -650,6 +608,7 @@ struct MetronomeView: View {
         withAnimation(.easeOut(duration: 0.18)) {
             showingSavedToast = false
         }
+        Task { await workoutRuntime.prepareForWorkout() }
         countdownSeconds = 3
 
         Task { @MainActor in
@@ -658,7 +617,8 @@ struct MetronomeView: View {
                 try? await Task.sleep(for: .seconds(1))
             }
             countdownSeconds = nil
-            _ = session.startWorkout()
+            guard session.startWorkout() else { return }
+            await workoutRuntime.startHealthWorkout(at: Date())
         }
     }
 

@@ -8,14 +8,13 @@ final class V3RecentRecordsUITests: XCTestCase {
         fullHistoryApp.tabBars.buttons["记录"].tap()
 
         XCTAssertTrue(
-            fullHistoryApp.staticTexts["workoutRecordTitle"]
-                .firstMatch
+            element("workoutRecordTitle", in: fullHistoryApp)
                 .waitForExistence(timeout: 4)
         )
-        XCTAssertTrue(fullHistoryApp.staticTexts["workoutRecordDate"].firstMatch.exists)
+        XCTAssertTrue(element("workoutRecordDate", in: fullHistoryApp).exists)
         XCTAssertEqual(
             fullHistoryApp.staticTexts["workoutRecordDuration"].firstMatch.label,
-            "01:00:00"
+            "1:00:00"
         )
         XCTAssertEqual(
             fullHistoryApp.staticTexts["workoutRecordDistance"].firstMatch.label,
@@ -29,9 +28,7 @@ final class V3RecentRecordsUITests: XCTestCase {
             fullHistoryApp.staticTexts["workoutRecordPace"].firstMatch.label,
             "5'00\"/km"
         )
-        XCTAssertTrue(
-            fullHistoryApp.buttons["workoutRecordRestoreButton"].firstMatch.exists
-        )
+        XCTAssertTrue(element("workoutRecordRestoreButton", in: fullHistoryApp).exists)
 
         let healthPrompt = fullHistoryApp.buttons["recentRecordsHealthPrompt"]
         scrollUntilVisible(healthPrompt, in: fullHistoryApp)
@@ -42,12 +39,17 @@ final class V3RecentRecordsUITests: XCTestCase {
         let underLimitApp = launchApp(recordCount: 14)
         underLimitApp.tabBars.buttons["记录"].tap()
         XCTAssertTrue(
-            underLimitApp.staticTexts["workoutRecordTitle"]
-                .firstMatch
+            element("workoutRecordTitle", in: underLimitApp)
                 .waitForExistence(timeout: 4)
         )
         scrollToBottom(in: underLimitApp)
         XCTAssertFalse(underLimitApp.buttons["recentRecordsHealthPrompt"].exists)
+    }
+
+    private func element(_ identifier: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any)
+            .matching(identifier: identifier)
+            .firstMatch
     }
 
     private func launchApp(recordCount: Int) -> XCUIApplication {

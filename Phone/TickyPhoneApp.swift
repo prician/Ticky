@@ -9,6 +9,7 @@ private let savedWorkoutToast = "运动已保存"
 struct TickyPhoneApp: App {
     @Environment(\.scenePhase) private var scenePhase
     @State private var session: MetronomeSession
+    @State private var workoutRuntime: V3WorkoutRuntime
     @State private var syncCore: SharedConfigurationSyncCore
     private let syncTransport: WatchConnectivitySharedConfigurationTransport
 
@@ -28,8 +29,9 @@ struct TickyPhoneApp: App {
             sessionRecordStorage: storage
         )
         let transport = WatchConnectivitySharedConfigurationTransport()
+        let sourceID = UserDefaultsBPMSyncStorage.stableSourceID(defaults: defaults)
         let syncCore = SharedConfigurationSyncCore(
-            sourceID: UserDefaultsBPMSyncStorage.stableSourceID(defaults: defaults),
+            sourceID: sourceID,
             storage: storage,
             transport: transport,
             clock: SystemSharedConfigurationSyncClock(),
@@ -37,11 +39,18 @@ struct TickyPhoneApp: App {
                 session?.applySharedConfiguration(configuration)
             }
         )
+        let workoutRuntime = V3WorkoutRuntime(
+            defaults: defaults,
+            deviceID: sourceID,
+            legacyRecords: session.sessionRecords
+        )
         session.onSharedConfigurationChange = { [weak syncCore] change in
             syncCore?.localChange(change)
         }
-        session.onSessionRecordCreated = { [weak syncCore] record in
+        session.onSessionRecordCreated = { [weak session, weak syncCore, weak workoutRuntime] record in
             syncCore?.localChange(.saveSessionRecord(record))
+            guard let session else { return }
+            workoutRuntime?.handleSessionRecordCreated(record, session: session)
         }
         transport.attach(to: syncCore)
         for record in session.sessionRecords {
@@ -50,13 +59,14 @@ struct TickyPhoneApp: App {
         session.applySharedConfiguration(syncCore.configuration)
 
         _session = State(initialValue: session)
+        _workoutRuntime = State(initialValue: workoutRuntime)
         _syncCore = State(initialValue: syncCore)
         syncTransport = transport
     }
 
     var body: some Scene {
         WindowGroup {
-            PhoneTabShell(session: session)
+            PhoneTabShell(session: session, workoutRuntime: workoutRuntime)
                 .task {
                     syncTransport.activate()
                 }
@@ -68,32 +78,80 @@ struct TickyPhoneApp: App {
     }
 }
 
+private enum PhoneTab: Hashable {
+    case home
+    case records
+}
+
 private struct PhoneTabShell: View {
     let session: MetronomeSession
+    let workoutRuntime: V3WorkoutRuntime
     @State private var stageTrainingConfiguration = V3StageTrainingConfiguration()
+    @State private var selectedTab = PhoneTab.home
 
     var body: some View {
-        TabView {
-            PhoneHomeView(
-                session: session,
-                stageTrainingConfiguration: $stageTrainingConfiguration
-            )
-                .tabItem {
-                    Label("首页", systemImage: "house")
-                }
+        ZStack(alignment: .top) {
+            TabView(selection: $selectedTab) {
+                PhoneHomeView(
+                    session: session,
+                    stageTrainingConfiguration: $stageTrainingConfiguration,
+                    workoutRuntime: workoutRuntime
+                )
+                    .tabItem {
+                        Label("首页", systemImage: "house")
+                    }
+                    .tag(PhoneTab.home)
 
-            PhoneRecordsView(session: session)
-                .tabItem {
-                    Label("记录", systemImage: "list.bullet.rectangle")
-                }
+                V3RecentRecordsView(
+                    records: workoutRuntime.records,
+                    restore: restore
+                )
+                    .tabItem {
+                        Label("记录", systemImage: "list.bullet.rectangle")
+                    }
+                    .tag(PhoneTab.records)
+            }
+            .tint(Theme.accent)
+
+            if let toastMessage = workoutRuntime.toastMessage {
+                Text(toastMessage)
+                    .font(.system(size: 14, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 7)
+                    .background(Color.black.opacity(0.88), in: Capsule())
+                    .padding(.top, 8)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+                    .accessibilityIdentifier("healthWritebackToast")
+            }
         }
-        .tint(Theme.accent)
+        .animation(.easeInOut(duration: 0.2), value: workoutRuntime.toastMessage)
+    }
+
+    private func restore(_ record: WorkoutRecord) -> WorkoutConfigurationRestoreOutcome {
+        let outcome = record.restorableConfiguration.restore(into: session)
+        guard outcome == .restored else { return outcome }
+
+        switch record.mode {
+        case .fixedCadence:
+            stageTrainingConfiguration.isEnabled = false
+        case .stageTraining:
+            stageTrainingConfiguration = V3StageTrainingConfiguration(
+                isEnabled: true,
+                stages: record.stages.map {
+                    V3StageTrainingStage(minutes: $0.minutes, bpm: $0.bpm)
+                }
+            )
+        }
+        selectedTab = .home
+        return outcome
     }
 }
 
 private struct PhoneHomeView: View {
     let session: MetronomeSession
     @Binding var stageTrainingConfiguration: V3StageTrainingConfiguration
+    let workoutRuntime: V3WorkoutRuntime
 
     @State private var showingTimerSelection = false
     @State private var showingStageTrainingSettings = false
@@ -151,11 +209,14 @@ private struct PhoneHomeView: View {
                     if session.executionSnapshot?.mode == .stageTraining {
                         V3StageTrainingWorkoutView(
                             session: session,
+                            metricsPresentation: workoutRuntime.metricsPresentation,
+                            refreshMetrics: { await workoutRuntime.refreshMetrics() },
                             onExit: finishWorkout
                         )
                     } else {
                         PhoneWorkoutView(
                             session: session,
+                            workoutRuntime: workoutRuntime,
                             onFinished: finishWorkout
                         )
                     }
@@ -340,6 +401,7 @@ private struct PhoneHomeView: View {
     }
 
     private func startStandbyWorkout() {
+        Task { await workoutRuntime.prepareForWorkout() }
         if stageTrainingConfiguration.isEnabled {
             startStageTrainingCountdown()
         } else {
@@ -376,6 +438,8 @@ private struct PhoneHomeView: View {
             return
         }
         isCountingDown = false
+        let startedAt = Date()
+        Task { await workoutRuntime.startHealthWorkout(at: startedAt) }
     }
 
     private func finishWorkout() {
@@ -482,12 +546,12 @@ private struct PhoneCountdownView: View {
 
 private struct PhoneWorkoutView: View {
     let session: MetronomeSession
+    let workoutRuntime: V3WorkoutRuntime
     let onFinished: () -> Void
 
     @State private var showingEndConfirmation = false
 
     private let workoutYellow = Color(red: 1, green: 0.82, blue: 0.2)
-    private let metricGray = Color(white: 0.58)
 
     var body: some View {
         ZStack {
@@ -535,6 +599,7 @@ private struct PhoneWorkoutView: View {
             guard session.state == .playing else { return }
             while !Task.isCancelled, session.state == .playing {
                 session.refreshExecutionProgress()
+                await workoutRuntime.refreshMetrics()
                 try? await Task.sleep(for: .seconds(1))
             }
         }
@@ -615,59 +680,7 @@ private struct PhoneWorkoutView: View {
     }
 
     private var metricGrid: some View {
-        LazyVGrid(
-            columns: [
-                GridItem(.flexible(), spacing: 24),
-                GridItem(.flexible(), spacing: 24),
-            ],
-            spacing: 34
-        ) {
-            workoutMetric(value: "--", unit: "公里", name: "公里", identifier: "distanceMetric")
-            workoutMetric(value: "--", unit: "千卡", name: "千卡", identifier: "energyMetric")
-            workoutMetric(value: "--", unit: "/公里", name: "配速", identifier: "paceMetric")
-            workoutMetric(
-                value: "--",
-                unit: "次/分",
-                name: "实时心率",
-                identifier: "heartRateMetric",
-                showsHeart: true
-            )
-        }
-    }
-
-    private func workoutMetric(
-        value: String,
-        unit: String,
-        name: String,
-        identifier: String,
-        showsHeart: Bool = false
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(alignment: .lastTextBaseline, spacing: 4) {
-                Text(value)
-                    .font(.system(size: 30, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white)
-
-                Text(unit)
-                    .font(.system(size: 13, weight: .medium, design: .rounded))
-                    .foregroundStyle(metricGray)
-            }
-
-            HStack(spacing: 4) {
-                if showsHeart {
-                    Image(systemName: "heart.fill")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(metricGray)
-                }
-
-                Text(name)
-                    .font(.system(size: 13, weight: .medium, design: .rounded))
-                    .foregroundStyle(metricGray)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier(identifier)
+        V3WorkoutMetricsGridView(presentation: workoutRuntime.metricsPresentation)
     }
 
     private var pausedCadenceAdjustment: some View {

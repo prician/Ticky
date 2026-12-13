@@ -16,6 +16,9 @@
 		A1B2C3D4E5F60718293A4B70 /* V3WorkoutMetricsGridView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B71 /* V3WorkoutMetricsGridView.swift */; };
 		A1B2C3D4E5F60718293A4B72 /* V3HealthKitWorkoutAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B73 /* V3HealthKitWorkoutAdapter.swift */; };
 		A1B2C3D4E5F60718293A4B74 /* HealthKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B75 /* HealthKit.framework */; };
+		A1B2C3D4E5F60718293A4C01 /* V3RecentRecordsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4C02 /* V3RecentRecordsView.swift */; };
+		A1B2C3D4E5F60718293A4C03 /* V3WorkoutRuntime.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4C04 /* V3WorkoutRuntime.swift */; };
+		A1B2C3D4E5F60718293A4C05 /* V3RecentRecordsUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4C06 /* V3RecentRecordsUITests.swift */; };
 		B9619C2867DEE991B3D8CE7B /* TickyCore in Frameworks */ = {isa = PBXBuildFile; productRef = E1DC1D6116315EF641D44FA5 /* TickyCore */; };
 		D9137AEEE9E5BD450837EB71 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B2E84698019F0D90CB8B8DF8 /* Foundation.framework */; };
 		EBCBDF94A18EEF2C8F735610 /* TickyPhoneApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = B749C5FF5614DCEE898E7355 /* TickyPhoneApp.swift */; };
@@ -71,6 +74,9 @@
 		A1B2C3D4E5F60718293A4B73 /* V3HealthKitWorkoutAdapter.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = V3HealthKitWorkoutAdapter.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60718293A4B75 /* HealthKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = HealthKit.framework; path = System/Library/Frameworks/HealthKit.framework; sourceTree = SDKROOT; };
 		A1B2C3D4E5F60718293A4B76 /* TickyPhone.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = TickyPhone.entitlements; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A4C02 /* V3RecentRecordsView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = V3RecentRecordsView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A4C04 /* V3WorkoutRuntime.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = V3WorkoutRuntime.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A4C06 /* V3RecentRecordsUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = V3RecentRecordsUITests.swift; sourceTree = "<group>"; };
 		B2E84698019F0D90CB8B8DF8 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS14.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
 		B749C5FF5614DCEE898E7355 /* TickyPhoneApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TickyPhoneApp.swift; sourceTree = "<group>"; };
 		F60000000000000000000001 /* TickyWatch.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; path = TickyWatch.xcodeproj; sourceTree = "<group>"; };
@@ -113,6 +119,7 @@
 			children = (
 				63EB04835FA872FDBC48BC9D /* TickyPhoneUITests.swift */,
 				A1B2C3D4E5F60718293A4B63 /* V3StageTrainingUITests.swift */,
+				A1B2C3D4E5F60718293A4C06 /* V3RecentRecordsUITests.swift */,
 			);
 			path = PhoneUITests;
 			sourceTree = "<group>";
@@ -124,6 +131,8 @@
 				A1B2C3D4E5F60718293A4B61 /* V3StageTrainingViews.swift */,
 				A1B2C3D4E5F60718293A4B71 /* V3WorkoutMetricsGridView.swift */,
 				A1B2C3D4E5F60718293A4B73 /* V3HealthKitWorkoutAdapter.swift */,
+				A1B2C3D4E5F60718293A4C02 /* V3RecentRecordsView.swift */,
+				A1B2C3D4E5F60718293A4C04 /* V3WorkoutRuntime.swift */,
 				FEBF15ACB42A8BCFF68077D5 /* Info.plist */,
 				A1B2C3D4E5F60718293A4B76 /* TickyPhone.entitlements */,
 			);
@@ -291,6 +300,7 @@
 			files = (
 				6680FBECA0525404E632E4F3 /* TickyPhoneUITests.swift in Sources */,
 				A1B2C3D4E5F60718293A4B62 /* V3StageTrainingUITests.swift in Sources */,
+				A1B2C3D4E5F60718293A4C05 /* V3RecentRecordsUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -303,6 +313,8 @@
 				A1B2C3D4E5F60718293A4B5C /* Theme.swift in Sources */,
 				A1B2C3D4E5F60718293A4B70 /* V3WorkoutMetricsGridView.swift in Sources */,
 				A1B2C3D4E5F60718293A4B72 /* V3HealthKitWorkoutAdapter.swift in Sources */,
+				A1B2C3D4E5F60718293A4C01 /* V3RecentRecordsView.swift in Sources */,
+				A1B2C3D4E5F60718293A4C03 /* V3WorkoutRuntime.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

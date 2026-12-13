@@ -142,7 +142,6 @@ struct V3RecentRecordsView: View {
                 .stroke(Color.black.opacity(0.07), lineWidth: 1)
         }
         .shadow(color: Color.black.opacity(0.05), radius: 8, y: 3)
-        .accessibilityIdentifier("workoutRecordCard")
     }
 
     private var recordColorStrip: some View {

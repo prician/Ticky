@@ -49,8 +49,8 @@ final class TickyPhoneUITests: XCTestCase {
         XCTAssertEqual(app.staticTexts["workoutToast"].label, "运动已保存")
 
         app.tabBars.buttons["记录"].tap()
-        XCTAssertTrue(app.staticTexts["recordTitle"].waitForExistence(timeout: 3))
-        XCTAssertTrue(app.staticTexts["recordTitle"].label.hasPrefix("单段 · "))
+        XCTAssertTrue(app.staticTexts["workoutRecordTitle"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["workoutRecordTitle"].firstMatch.label.hasPrefix("单段 · "))
     }
 
     private func launchApp() -> XCUIApplication {

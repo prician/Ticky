@@ -476,6 +476,8 @@ private struct V3StageTrainingStageRow: View {
 
 struct V3StageTrainingWorkoutView: View {
     let session: MetronomeSession
+    let metricsPresentation: V3WorkoutMetricsPresentation
+    let refreshMetrics: @MainActor () async -> Void
     let onStartRequested: (() -> Void)?
     let onExit: (() -> Void)?
 
@@ -483,10 +485,16 @@ struct V3StageTrainingWorkoutView: View {
 
     init(
         session: MetronomeSession,
+        metricsPresentation: V3WorkoutMetricsPresentation = V3WorkoutMetricsPresentation(
+            metrics: V3WorkoutMetrics()
+        ),
+        refreshMetrics: @escaping @MainActor () async -> Void = {},
         onStartRequested: (() -> Void)? = nil,
         onExit: (() -> Void)? = nil
     ) {
         self.session = session
+        self.metricsPresentation = metricsPresentation
+        self.refreshMetrics = refreshMetrics
         self.onStartRequested = onStartRequested
         self.onExit = onExit
     }
@@ -505,6 +513,11 @@ struct V3StageTrainingWorkoutView: View {
                     Spacer(minLength: 0)
 
                     bpmDisplay(adapt: adapt)
+
+                    if session.state != .idle {
+                        V3WorkoutMetricsGridView(presentation: metricsPresentation)
+                            .accessibilityIdentifier("stageTrainingMetricsGrid")
+                    }
 
                     if session.state == .idle {
                         startControl(adapt: adapt)
@@ -527,6 +540,7 @@ struct V3StageTrainingWorkoutView: View {
             guard session.state == .playing else { return }
             while !Task.isCancelled, session.state == .playing {
                 session.refreshExecutionProgress()
+                await refreshMetrics()
                 try? await Task.sleep(for: .seconds(1))
             }
         }
