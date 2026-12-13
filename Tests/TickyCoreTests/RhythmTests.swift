@@ -5,7 +5,7 @@ import TickyCore
 @MainActor
 final class RhythmTests: XCTestCase {
     func test解码越界BPM被拒绝() throws {
-        for value in [79, 241] {
+        for value in [59, 241] {
             let data = try XCTUnwrap("{\"value\":\(value)}".data(using: .utf8))
 
             XCTAssertThrowsError(try JSONDecoder().decode(BPM.self, from: data))

@@ -16,11 +16,15 @@ final class MetronomeSessionTests: XCTestCase {
         XCTAssertTrue(audio.startedBPMs.isEmpty)
     }
 
-    func testBPM只接受80到240的闭区间() {
+    func testBPM接受60到240的闭区间且固定步频下限为80() {
+        XCTAssertEqual(BPM(60)?.value, 60)
         XCTAssertEqual(BPM(80)?.value, 80)
         XCTAssertEqual(BPM(180)?.value, 180)
         XCTAssertEqual(BPM(240)?.value, 240)
-        XCTAssertNil(BPM(79))
+        XCTAssertFalse(BPM(60)!.isValidFixedCadence)
+        XCTAssertFalse(BPM(79)!.isValidFixedCadence)
+        XCTAssertTrue(BPM(80)!.isValidFixedCadence)
+        XCTAssertNil(BPM(59))
         XCTAssertNil(BPM(241))
         XCTAssertNil(BPM(0))
         XCTAssertNil(BPM(1_000))

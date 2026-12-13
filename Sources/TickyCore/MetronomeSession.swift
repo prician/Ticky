@@ -228,7 +228,10 @@ public final class MetronomeSession {
         sessionRecordStorage: (any SessionRecordStorage)? = nil,
         clock: any MetronomeSessionClock = SystemMetronomeSessionClock()
     ) {
-        let fallbackBPM = bpmStorage.loadBPM().flatMap(BPM.init) ?? .defaultValue
+        let fallbackBPM = bpmStorage.loadBPM()
+            .flatMap(BPM.init)
+            .flatMap { $0.isValidFixedCadence ? $0 : nil }
+            ?? .defaultValue
         let storedRhythms = rhythmStorage.loadSavedRhythms()
         let rhythm = rhythmStorage.loadCurrentRhythm()
             ?? Rhythm.singleStage(bpm: fallbackBPM)!
@@ -285,7 +288,11 @@ public final class MetronomeSession {
         bpm: BPM,
         singleStageTimer: SingleStageSessionTimer = .off
     ) -> Bool {
-        guard state == .idle, singleStageTimer.isValid else { return false }
+        guard state == .idle,
+              bpm.isValidFixedCadence,
+              singleStageTimer.isValid else {
+            return false
+        }
         workoutMode = .fixedCadence
         fixedCadenceConfiguration = FixedCadenceConfiguration(
             bpm: bpm,
@@ -366,7 +373,9 @@ public final class MetronomeSession {
     public func startWorkout(using snapshot: WorkoutExecutionSnapshot) -> Bool {
         guard state == .idle else { return false }
         guard snapshot.mode == .fixedCadence
-            ? snapshot.stages.isEmpty && snapshot.singleStageTimer != nil
+            ? snapshot.stages.isEmpty
+                && snapshot.singleStageTimer != nil
+                && snapshot.initialBPM.isValidFixedCadence
             : (2...5).contains(snapshot.stages.count)
                 && snapshot.singleStageTimer == nil else {
             return false
@@ -422,6 +431,9 @@ public final class MetronomeSession {
         guard state == .idle else {
             if isV3Workout {
                 guard state == .paused, completionDecision == nil else { return }
+                if workoutMode == .fixedCadence, !bpm.isValidFixedCadence {
+                    return
+                }
             }
             guard (try? audioPlaybackService.changeBPM(
                 to: bpm,
@@ -444,6 +456,7 @@ public final class MetronomeSession {
         if hasConfiguredV3Training, workoutMode == .stageTraining {
             return
         }
+        guard bpm.isValidFixedCadence else { return }
         fixedCadenceConfiguration = FixedCadenceConfiguration(
             bpm: bpm,
             singleStageTimer: fixedCadenceConfiguration.singleStageTimer
