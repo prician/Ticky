@@ -3,7 +3,7 @@ import SwiftUI
 import TickyCore
 import TickyPhoneAudio
 
-private let activeSessionGuardToast = "请先结束当前节拍后再切换节奏"
+private let savedWorkoutToast = "运动已保存"
 
 @main
 struct TickyPhoneApp: App {
@@ -15,7 +15,6 @@ struct TickyPhoneApp: App {
     init() {
         let defaults = UserDefaults.standard
         #if DEBUG
-        // UI tests need deterministic storage; exclude the reset path from Release builds.
         if ProcessInfo.processInfo.arguments.contains("--ui-testing-reset") {
             defaults.removePersistentDomain(forName: Bundle.main.bundleIdentifier ?? "")
         }
@@ -74,17 +73,12 @@ private struct PhoneTabShell: View {
 
     var body: some View {
         TabView {
-            PhoneMetronomeTab(session: session)
+            PhoneHomeView(session: session)
                 .tabItem {
-                    Label("节拍", systemImage: "metronome")
+                    Label("首页", systemImage: "house")
                 }
 
-            PhoneRhythmsTab(session: session)
-                .tabItem {
-                    Label("节奏", systemImage: "music.note.list")
-                }
-
-            PhoneRecordsTab(session: session)
+            PhoneRecordsView(session: session)
                 .tabItem {
                     Label("记录", systemImage: "list.bullet.rectangle")
                 }
@@ -93,194 +87,211 @@ private struct PhoneTabShell: View {
     }
 }
 
-private struct PhoneMetronomeTab: View {
+private struct PhoneHomeView: View {
     let session: MetronomeSession
-    @State private var showingSessionTimer = false
+
+    @State private var showingTimerSelection = false
+    @State private var showingWorkoutFlow = false
+    @State private var isCountingDown = false
+    @State private var toastMessage: String?
+    @State private var toastToken = UUID()
+
+    private var fixedBPM: Int {
+        max(BPM.fixedCadenceMinimum, min(BPM.maximum, session.bpm.value))
+    }
 
     var body: some View {
-        AdaptiveLayoutReader(referenceWidth: 393) { adapt in
-            ZStack {
-                Theme.phoneBackground.ignoresSafeArea()
+        ZStack(alignment: .bottom) {
+            Color.white.ignoresSafeArea()
 
-                if session.error == .audioRouteUnavailable {
-                    routeErrorView(adapt: adapt)
-                } else {
-                    metronomeView(adapt: adapt)
-                }
+            if let error = session.error {
+                playbackErrorView(error: error)
+            } else {
+                standbyView
+            }
+
+            if let toastMessage {
+                Text(toastMessage)
+                    .font(.system(size: 14, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 11)
+                    .background(Theme.secondaryButton, in: Capsule())
+                    .padding(.bottom, 20)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .accessibilityIdentifier("workoutToast")
             }
         }
-        .task(id: session.state) {
-            guard session.state == .playing else { return }
-
-            while !Task.isCancelled, session.state == .playing {
-                session.refreshExecutionProgress()
-                try? await Task.sleep(for: .seconds(1))
-            }
-        }
-        .sheet(isPresented: $showingSessionTimer) {
+        .animation(.easeInOut(duration: 0.2), value: toastMessage)
+        .sheet(isPresented: $showingTimerSelection) {
             PhoneSessionTimerSelectionView(
                 session: session,
-                isPresented: $showingSessionTimer
+                isPresented: $showingTimerSelection
             )
+        }
+        .fullScreenCover(isPresented: $showingWorkoutFlow) {
+            Group {
+                if isCountingDown {
+                    PhoneCountdownView {
+                        finishCountdown()
+                    }
+                } else if session.state != .idle {
+                    PhoneWorkoutView(
+                        session: session,
+                        onFinished: finishWorkout
+                    )
+                } else {
+                    Color.black.ignoresSafeArea()
+                }
+            }
+            .interactiveDismissDisabled()
         }
     }
 
-    private func metronomeView(adapt: AdaptiveLayout) -> some View {
-        VStack(spacing: adapt(20)) {
-            VStack(spacing: adapt(4)) {
-                Text("当前节奏")
-                    .font(.system(size: adapt(12), weight: .medium, design: .rounded))
-                    .foregroundStyle(Theme.phoneText.opacity(0.55))
+    private var standbyView: some View {
+        ScrollView {
+            VStack(spacing: 24) {
+                VStack(spacing: 4) {
+                    Text("固定步频")
+                        .font(.system(size: 14, weight: .semibold, design: .rounded))
+                        .foregroundStyle(Theme.phoneText.opacity(0.56))
 
-                Text(session.currentRhythm.displayName)
-                    .font(.system(size: adapt(18), weight: .semibold, design: .rounded))
-                    .foregroundStyle(Theme.phoneText)
-                    .accessibilityIdentifier("currentRhythmTitle")
-            }
+                    Text("直接设置本次步频")
+                        .font(.system(size: 13, weight: .regular, design: .rounded))
+                        .foregroundStyle(Theme.phoneText.opacity(0.42))
+                }
+                .padding(.top, 18)
 
-            VStack(spacing: adapt(2)) {
-                Text(session.bpm.value, format: .number)
-                    .font(.system(size: adapt(82), weight: .bold, design: .rounded))
-                    .foregroundStyle(Theme.phoneText)
-                    .minimumScaleFactor(0.75)
-                    .accessibilityIdentifier("bpmValue")
+                HStack(alignment: .center, spacing: 24) {
+                    bpmAdjustmentButton(
+                        systemName: "minus",
+                        label: "减少 spm",
+                        identifier: "bpmDecreaseButton",
+                        target: fixedBPM - 1
+                    )
 
-                Text("spm")
-                    .accessibilityIdentifier("cadenceUnit")
-                    .font(.system(size: adapt(12), weight: .semibold, design: .rounded))
-                    .foregroundStyle(Theme.phoneText.opacity(0.55))
-            }
+                    HStack(alignment: .lastTextBaseline, spacing: 6) {
+                        Text(fixedBPM, format: .number)
+                            .font(.system(size: 78, weight: .bold, design: .rounded))
+                            .foregroundStyle(Theme.phoneText)
+                            .minimumScaleFactor(0.72)
+                            .accessibilityIdentifier("bpmValue")
 
-            HStack(spacing: adapt(36)) {
-                adjustmentButton(
-                    systemName: "minus",
-                    label: "减少 spm",
-                    identifier: "bpmDecreaseButton",
-                    adapt: adapt,
-                    action: { session.setBPM(session.bpm.value - 1) }
-                )
-
-                adjustmentButton(
-                    systemName: "plus",
-                    label: "增加 spm",
-                    identifier: "bpmIncreaseButton",
-                    adapt: adapt,
-                    action: { session.setBPM(session.bpm.value + 1) }
-                )
-            }
-            .disabled(session.state != .idle)
-            .opacity(session.state == .idle ? 1 : 0.45)
-
-            Slider(
-                value: Binding(
-                    get: { Double(session.bpm.value) },
-                    set: { session.setBPM(Int($0.rounded())) }
-                ),
-                in: Double(BPM.minimum)...Double(BPM.maximum),
-                step: 1
-            )
-            .tint(Theme.accent)
-            .accessibilityLabel("spm")
-            .accessibilityIdentifier("bpmSlider")
-            .disabled(session.state != .idle)
-            .opacity(session.state == .idle ? 1 : 0.45)
-            .padding(.horizontal, adapt(12))
-
-            if session.state == .idle, session.currentRhythm.isSingleStage {
-                let shortcuts: [(String, SingleStageSessionTimer)] = [
-                    ("关", .off),
-                    ("15", .minutes(15)),
-                    ("20", .minutes(20)),
-                    ("30", .minutes(30)),
-                ]
-                HStack(spacing: adapt(10)) {
-                    ForEach(shortcuts, id: \.0) { title, timer in
-                        Button(title) {
-                            session.setSingleStageTimer(timer)
-                        }
-                        .buttonStyle(.bordered)
-                        .buttonBorderShape(.capsule)
-                        .accessibilityIdentifier(
-                            timer == .off
-                                ? "sessionTimerShortcutOff"
-                                : "sessionTimerShortcut\(timer.minutes ?? 0)"
-                        )
+                        Text("spm")
+                            .font(.system(size: 18, weight: .semibold, design: .rounded))
+                            .foregroundStyle(Theme.phoneText.opacity(0.5))
+                            .accessibilityIdentifier("cadenceUnit")
                     }
+
+                    bpmAdjustmentButton(
+                        systemName: "plus",
+                        label: "增加 spm",
+                        identifier: "bpmIncreaseButton",
+                        target: fixedBPM + 1
+                    )
                 }
 
-                Button {
-                    showingSessionTimer = true
-                } label: {
-                    HStack(spacing: adapt(6)) {
-                        Image(systemName: "timer")
-                        Text("计时 \(session.singleStageTimer.title)")
-                    }
-                    .font(.system(size: adapt(14), weight: .semibold, design: .rounded))
-                    .foregroundStyle(Theme.onSecondaryButton)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: adapt(42))
-                    .background(Theme.secondaryButton, in: Capsule())
+                Slider(
+                    value: Binding(
+                        get: { Double(fixedBPM) },
+                        set: { setFixedBPM(Int($0.rounded())) }
+                    ),
+                    in: Double(BPM.fixedCadenceMinimum)...Double(BPM.maximum),
+                    step: 1
+                )
+                .tint(Theme.accent)
+                .accessibilityLabel("spm")
+                .accessibilityIdentifier("bpmSlider")
+                .padding(.horizontal, 8)
+
+                timerSection
+
+                Button(action: startCountdown) {
+                    Text("开始")
+                        .font(.system(size: 19, weight: .semibold, design: .rounded))
+                        .foregroundStyle(Theme.onAccent)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 56)
+                        .background(Theme.accent, in: Capsule())
                 }
                 .buttonStyle(.plain)
-                .accessibilityIdentifier("sessionTimerPicker")
-                .padding(.horizontal, adapt(12))
+                .accessibilityIdentifier("startButton")
+                .padding(.top, 8)
+
+                Spacer(minLength: 20)
             }
+            .padding(.horizontal, 28)
+        }
+    }
 
-            if session.state != .idle {
-                TimelineView(.periodic(from: .now, by: 1)) { _ in
-                    VStack(spacing: adapt(4)) {
-                        if !session.currentRhythm.isSingleStage,
-                           let currentStageName = session.currentStageName {
-                            Text(currentStageName)
-                                .font(.system(size: adapt(17), weight: .semibold, design: .rounded))
-                                .foregroundStyle(Theme.phoneText)
-                                .accessibilityIdentifier("currentStageName")
-
-                            Text("阶段剩余 \(formattedCountdown(session.stageRemainingSeconds))")
-                                .font(.system(size: adapt(13), weight: .medium, design: .rounded))
-                                .foregroundStyle(Theme.phoneText.opacity(0.58))
-                                .monospacedDigit()
-                                .accessibilityIdentifier("stageRemaining")
-                        }
-
-                        if let timerRemainingSeconds = session.timerRemainingSeconds {
-                            Text("定时剩余 \(formattedDuration(timerRemainingSeconds))")
-                                .font(.system(size: adapt(15), weight: .semibold, design: .rounded))
-                                .foregroundStyle(Theme.phoneText.opacity(0.65))
-                                .monospacedDigit()
-                                .accessibilityIdentifier("sessionTimerRemaining")
-                        }
-
-                        Text("本次执行 \(formattedDuration(session.executionDurationSeconds))")
-                            .font(.system(size: adapt(15), weight: .semibold, design: .rounded))
-                            .foregroundStyle(Theme.phoneText.opacity(0.65))
-                            .monospacedDigit()
-                            .accessibilityIdentifier("executionDuration")
+    private var timerSection: some View {
+        VStack(spacing: 14) {
+            HStack(spacing: 10) {
+                ForEach(timerShortcuts, id: \.0) { title, timer in
+                    Button(title) {
+                        session.setSingleStageTimer(timer)
                     }
+                    .font(.system(size: 14, weight: .semibold, design: .rounded))
+                    .foregroundStyle(
+                        session.singleStageTimer == timer
+                            ? Theme.onAccent
+                            : Theme.phoneText.opacity(0.72)
+                    )
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 38)
+                    .background(
+                        session.singleStageTimer == timer
+                            ? Theme.accent
+                            : Color(white: 0.95),
+                        in: Capsule()
+                    )
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier(timerShortcutIdentifier(timer))
                 }
             }
 
-            sessionControls(adapt: adapt)
-
-            Spacer(minLength: 0)
+            Button {
+                showingTimerSelection = true
+            } label: {
+                HStack {
+                    Image(systemName: "timer")
+                    Text("单段计时 \(session.singleStageTimer.title)")
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                }
+                .font(.system(size: 15, weight: .semibold, design: .rounded))
+                .foregroundStyle(Theme.phoneText)
+                .padding(.horizontal, 18)
+                .frame(height: 48)
+                .background(Color(white: 0.97), in: RoundedRectangle(cornerRadius: 14))
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("sessionTimerPicker")
         }
-        .padding(.horizontal, adapt(32))
-        .padding(.top, adapt(24))
-        .padding(.bottom, adapt(16))
     }
 
-    private func adjustmentButton(
+    private var timerShortcuts: [(String, SingleStageSessionTimer)] {
+        [
+            ("关", .off),
+            ("15", .minutes(15)),
+            ("20", .minutes(20)),
+            ("30", .minutes(30)),
+        ]
+    }
+
+    private func bpmAdjustmentButton(
         systemName: String,
         label: String,
         identifier: String,
-        adapt: AdaptiveLayout,
-        action: @escaping () -> Void
+        target: Int
     ) -> some View {
-        Button(action: action) {
+        Button {
+            setFixedBPM(target)
+        } label: {
             Image(systemName: systemName)
-                .font(.system(size: adapt(24), weight: .bold))
+                .font(.system(size: 20, weight: .bold))
                 .foregroundStyle(Theme.onAccent)
-                .frame(width: adapt(64), height: adapt(64))
+                .frame(width: 52, height: 52)
                 .background(Theme.accent, in: Circle())
         }
         .buttonStyle(.plain)
@@ -288,93 +299,437 @@ private struct PhoneMetronomeTab: View {
         .accessibilityIdentifier(identifier)
     }
 
-    @ViewBuilder
-    private func sessionControls(adapt: AdaptiveLayout) -> some View {
-        if session.state == .idle {
-            capsuleButton(
-                title: "开始",
-                background: Theme.accent,
-                foreground: Theme.onAccent,
-                height: adapt(54),
-                fontSize: adapt(18),
-                identifier: "startButton",
-                action: session.start
-            )
-            .frame(maxWidth: .infinity)
-        } else {
-            HStack(spacing: adapt(12)) {
-                capsuleButton(
-                    title: session.state == .playing ? "暂停" : "继续",
-                    background: Theme.accent,
-                    foreground: Theme.onAccent,
-                    height: adapt(54),
-                    fontSize: adapt(18),
-                    identifier: session.state == .playing ? "pauseButton" : "resumeButton",
-                    action: togglePlayback
-                )
+    private func setFixedBPM(_ value: Int) {
+        let clamped = max(BPM.fixedCadenceMinimum, min(BPM.maximum, value))
+        session.setBPM(clamped)
+    }
 
-                capsuleButton(
-                    title: "结束",
-                    background: Theme.secondaryButton,
-                    foreground: Theme.onSecondaryButton,
-                    height: adapt(54),
-                    fontSize: adapt(18),
-                    identifier: "endButton",
-                    action: endSession
-                )
-            }
+    private func startCountdown() {
+        guard let bpm = BPM(fixedBPM),
+              session.configureFixedCadence(
+                bpm: bpm,
+                singleStageTimer: session.singleStageTimer
+              ) else {
+            return
+        }
+        isCountingDown = true
+        showingWorkoutFlow = true
+    }
+
+    private func finishCountdown() {
+        guard session.startWorkout() else {
+            showingWorkoutFlow = false
+            isCountingDown = false
+            return
+        }
+        isCountingDown = false
+    }
+
+    private func finishWorkout() {
+        showingWorkoutFlow = false
+        showToast(savedWorkoutToast)
+    }
+
+    private func timerShortcutIdentifier(_ timer: SingleStageSessionTimer) -> String {
+        switch timer {
+        case .off:
+            "sessionTimerShortcutOff"
+        case .minutes(let minutes):
+            "sessionTimerShortcut\(minutes)"
         }
     }
 
-    private func capsuleButton(
-        title: String,
-        background: Color,
-        foreground: Color,
-        height: CGFloat,
-        fontSize: CGFloat,
-        identifier: String,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.system(size: fontSize, weight: .semibold, design: .rounded))
-                .foregroundStyle(foreground)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(background)
-                .clipShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .frame(height: height)
-        .accessibilityIdentifier(identifier)
-    }
-
-    private func routeErrorView(adapt: AdaptiveLayout) -> some View {
-        VStack(spacing: adapt(16)) {
+    private func playbackErrorView(error: MetronomeSessionError) -> some View {
+        VStack(spacing: 18) {
             Spacer()
 
             Text("请连接耳机")
-                .font(.system(size: adapt(22), weight: .semibold, design: .rounded))
+                .font(.system(size: 22, weight: .semibold, design: .rounded))
                 .foregroundStyle(Theme.phoneText)
                 .accessibilityIdentifier("audioRouteError")
 
-            capsuleButton(
-                title: "重试",
-                background: Theme.accent,
-                foreground: Theme.onAccent,
-                height: adapt(50),
-                fontSize: adapt(17),
-                identifier: "retryButton",
-                action: session.retry
-            )
+            Button("重试") {
+                session.retry()
+            }
+            .font(.system(size: 16, weight: .semibold, design: .rounded))
+            .foregroundStyle(Theme.onAccent)
+            .padding(.horizontal, 28)
+            .frame(height: 48)
+            .background(Theme.accent, in: Capsule())
+            .accessibilityIdentifier("retryButton")
 
             Button("返回", action: session.dismissError)
-                .font(.system(size: adapt(15), weight: .medium, design: .rounded))
-                .foregroundStyle(Theme.phoneText.opacity(0.65))
+                .font(.system(size: 15, weight: .medium, design: .rounded))
+                .foregroundStyle(Theme.phoneText.opacity(0.6))
                 .accessibilityIdentifier("returnButton")
 
             Spacer()
         }
-        .padding(.horizontal, adapt(32))
+        .padding(.horizontal, 32)
+    }
+
+    private func showToast(_ message: String) {
+        toastMessage = message
+        let token = UUID()
+        toastToken = token
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(2.5))
+            guard toastToken == token else { return }
+            toastMessage = nil
+        }
+    }
+}
+
+private struct PhoneCountdownView: View {
+    let onFinished: () -> Void
+
+    @State private var value = 3
+
+    var body: some View {
+        ZStack {
+            Color.white.ignoresSafeArea()
+
+            VStack(spacing: 26) {
+                ZStack {
+                    Circle()
+                        .trim(from: 0, to: CGFloat(value) / 3)
+                        .stroke(
+                            Theme.accent,
+                            style: StrokeStyle(lineWidth: 12, lineCap: .round)
+                        )
+                        .rotationEffect(.degrees(-90))
+                        .frame(width: 220, height: 220)
+                        .animation(.linear(duration: 1), value: value)
+
+                    Text(value, format: .number)
+                        .font(.system(size: 86, weight: .bold, design: .rounded))
+                        .foregroundStyle(Theme.phoneText)
+                        .monospacedDigit()
+                        .accessibilityIdentifier("countdownValue")
+                }
+
+                Text("准备开始")
+                    .font(.system(size: 17, weight: .semibold, design: .rounded))
+                    .foregroundStyle(Theme.phoneText.opacity(0.58))
+            }
+        }
+        .task {
+            for nextValue in [3, 2, 1] {
+                value = nextValue
+                do {
+                    try await Task.sleep(for: .seconds(1))
+                } catch {
+                    return
+                }
+            }
+            onFinished()
+        }
+    }
+}
+
+private struct PhoneWorkoutView: View {
+    let session: MetronomeSession
+    let onFinished: () -> Void
+
+    @State private var showingEndConfirmation = false
+
+    private let workoutYellow = Color(red: 1, green: 0.82, blue: 0.2)
+    private let metricGray = Color(white: 0.58)
+
+    var body: some View {
+        ZStack {
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                GeometryReader { proxy in
+                    VStack(alignment: .leading, spacing: 0) {
+                        topSection(at: context.date)
+                            .padding(.top, 18)
+
+                        Spacer(minLength: 28)
+
+                        metricGrid
+
+                        Spacer(minLength: 24)
+
+                        if session.state == .paused,
+                           session.completionDecision == nil {
+                            pausedCadenceAdjustment
+                                .transition(.opacity.combined(with: .move(edge: .bottom)))
+                        }
+
+                        controls
+                            .padding(.bottom, max(10, proxy.safeAreaInsets.bottom))
+                    }
+                    .padding(.horizontal, 24)
+                }
+            }
+
+            if let decision = session.completionDecision {
+                completionDecisionView(decision)
+            }
+        }
+        .background(Color.black.ignoresSafeArea())
+        .animation(.easeInOut(duration: 0.18), value: session.state)
+        .preferredColorScheme(.dark)
+        .confirmationDialog(
+            "结束本次运动？",
+            isPresented: $showingEndConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("结束并保存", role: .destructive, action: endWorkout)
+            Button("取消", role: .cancel) {}
+        }
+        .task(id: session.state) {
+            guard session.state == .playing else { return }
+            while !Task.isCancelled, session.state == .playing {
+                session.refreshExecutionProgress()
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+    }
+
+    private func completionDecisionView(
+        _ decision: WorkoutCompletionDecision
+    ) -> some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+
+            VStack(spacing: 18) {
+                Spacer()
+
+                Text(completionDecisionTitle(decision.reason))
+                    .font(.system(size: 28, weight: .bold, design: .rounded))
+                    .foregroundStyle(workoutYellow)
+                    .accessibilityIdentifier("completionDecisionTitle")
+
+                Text("要继续运动吗？")
+                    .font(.system(size: 17, weight: .medium, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.76))
+                    .accessibilityIdentifier("completionDecisionQuestion")
+
+                Spacer()
+
+                Button("继续运动") {
+                    resolveCompletion(.continueWorkout)
+                }
+                .font(.system(size: 17, weight: .semibold, design: .rounded))
+                .foregroundStyle(Theme.onAccent)
+                .frame(maxWidth: .infinity, minHeight: 52)
+                .background(workoutYellow, in: Capsule())
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("continueWorkoutButton")
+
+                Button("结束并保存") {
+                    resolveCompletion(.finishAndSave)
+                }
+                .font(.system(size: 17, weight: .semibold, design: .rounded))
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity, minHeight: 52)
+                .background(Color(white: 0.2), in: Capsule())
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("finishWorkoutButton")
+            }
+            .padding(.horizontal, 32)
+            .padding(.bottom, 28)
+        }
+    }
+
+    private func topSection(at date: Date) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top) {
+                Image(systemName: "metronome")
+                    .font(.system(size: 25, weight: .bold))
+                    .foregroundStyle(Theme.onAccent)
+                    .frame(width: 52, height: 52)
+                    .background(Theme.accent, in: RoundedRectangle(cornerRadius: 13))
+                    .accessibilityIdentifier("workoutAppIcon")
+
+                Spacer()
+
+                Text(date, format: .dateTime.hour().minute())
+                    .font(.system(size: 17, weight: .semibold, design: .rounded))
+                    .foregroundStyle(Color.white.opacity(0.82))
+                    .monospacedDigit()
+                    .accessibilityIdentifier("systemTime")
+            }
+
+            Text(formattedWorkoutTime(session.executionDurationSeconds))
+                .font(.system(size: 54, weight: .bold, design: .rounded))
+                .foregroundStyle(workoutYellow)
+                .monospacedDigit()
+                .minimumScaleFactor(0.7)
+                .accessibilityIdentifier("workoutTotalTime")
+        }
+    }
+
+    private var metricGrid: some View {
+        LazyVGrid(
+            columns: [
+                GridItem(.flexible(), spacing: 24),
+                GridItem(.flexible(), spacing: 24),
+            ],
+            spacing: 34
+        ) {
+            workoutMetric(value: "--", unit: "公里", name: "公里", identifier: "distanceMetric")
+            workoutMetric(value: "--", unit: "千卡", name: "千卡", identifier: "energyMetric")
+            workoutMetric(value: "--", unit: "/公里", name: "配速", identifier: "paceMetric")
+            workoutMetric(
+                value: "--",
+                unit: "次/分",
+                name: "实时心率",
+                identifier: "heartRateMetric",
+                showsHeart: true
+            )
+        }
+    }
+
+    private func workoutMetric(
+        value: String,
+        unit: String,
+        name: String,
+        identifier: String,
+        showsHeart: Bool = false
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(alignment: .lastTextBaseline, spacing: 4) {
+                Text(value)
+                    .font(.system(size: 30, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+
+                Text(unit)
+                    .font(.system(size: 13, weight: .medium, design: .rounded))
+                    .foregroundStyle(metricGray)
+            }
+
+            HStack(spacing: 4) {
+                if showsHeart {
+                    Image(systemName: "heart.fill")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(metricGray)
+                }
+
+                Text(name)
+                    .font(.system(size: 13, weight: .medium, design: .rounded))
+                    .foregroundStyle(metricGray)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier(identifier)
+    }
+
+    private var pausedCadenceAdjustment: some View {
+        VStack(spacing: 10) {
+            HStack {
+                Text("调整固定步频")
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.72))
+
+                Spacer()
+
+                Text("\(session.bpm.value) spm")
+                    .font(.system(size: 15, weight: .bold, design: .rounded))
+                    .foregroundStyle(workoutYellow)
+                    .monospacedDigit()
+                    .accessibilityIdentifier("workoutBPMValue")
+            }
+
+            HStack(spacing: 16) {
+                cadenceButton(
+                    systemName: "minus",
+                    identifier: "workoutBPMDecreaseButton",
+                    target: session.bpm.value - 1
+                )
+
+                Slider(
+                    value: Binding(
+                        get: { Double(session.bpm.value) },
+                        set: { setWorkoutBPM(Int($0.rounded())) }
+                    ),
+                    in: Double(BPM.fixedCadenceMinimum)...Double(BPM.maximum),
+                    step: 1
+                )
+                .tint(Theme.accent)
+                .accessibilityIdentifier("workoutBPMSlider")
+
+                cadenceButton(
+                    systemName: "plus",
+                    identifier: "workoutBPMIncreaseButton",
+                    target: session.bpm.value + 1
+                )
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
+        .background(Color(white: 0.1), in: RoundedRectangle(cornerRadius: 18))
+        .padding(.bottom, 8)
+    }
+
+    private var controls: some View {
+        HStack(spacing: 54) {
+            Spacer()
+
+            controlButton(
+                title: session.state == .playing ? "暂停" : "继续",
+                systemName: session.state == .playing ? "pause.fill" : "play.fill",
+                identifier: session.state == .playing ? "pauseButton" : "resumeButton",
+                action: togglePlayback
+            )
+
+            controlButton(
+                title: "结束",
+                systemName: "stop.fill",
+                identifier: "endButton",
+                action: { showingEndConfirmation = true }
+            )
+
+            Spacer()
+        }
+    }
+
+    private func controlButton(
+        title: String,
+        systemName: String,
+        identifier: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            VStack(spacing: 6) {
+                Image(systemName: systemName)
+                    .font(.system(size: 23, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 58, height: 58)
+                    .background(Color(white: 0.2), in: Circle())
+
+                Text(title)
+                    .font(.system(size: 13, weight: .medium, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.82))
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(identifier)
+    }
+
+    private func cadenceButton(
+        systemName: String,
+        identifier: String,
+        target: Int
+    ) -> some View {
+        Button {
+            setWorkoutBPM(target)
+        } label: {
+            Image(systemName: systemName)
+                .font(.system(size: 14, weight: .bold))
+                .foregroundStyle(Theme.onAccent)
+                .frame(width: 34, height: 34)
+                .background(Theme.accent, in: Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(identifier)
+    }
+
+    private func setWorkoutBPM(_ value: Int) {
+        let clamped = max(BPM.fixedCadenceMinimum, min(BPM.maximum, value))
+        session.setBPM(clamped)
     }
 
     private func togglePlayback() {
@@ -387,38 +742,49 @@ private struct PhoneMetronomeTab: View {
         } catch {}
     }
 
-    private func endSession() {
+    private func endWorkout() {
         do {
             try session.end()
+            onFinished()
         } catch {}
     }
 
-    private func formattedDuration(_ duration: TimeInterval) -> String {
+    private func resolveCompletion(_ action: WorkoutCompletionAction) {
+        do {
+            guard try session.resolveWorkoutCompletion(action) else { return }
+            if action == .finishAndSave {
+                onFinished()
+            }
+        } catch {}
+    }
+
+    private func completionDecisionTitle(
+        _ reason: WorkoutCompletionReason
+    ) -> String {
+        switch reason {
+        case .stageTrainingCompleted:
+            "阶段训练已完成"
+        case .singleStageTimerCompleted:
+            "本次计时已完成"
+        }
+    }
+
+    private func formattedWorkoutTime(_ duration: TimeInterval) -> String {
         let totalSeconds = max(0, Int(duration.rounded(.down)))
-        return String(
-            format: "%02d:%02d",
-            totalSeconds / 60,
-            totalSeconds % 60
-        )
+        let hours = totalSeconds / 3600
+        let minutes = (totalSeconds % 3600) / 60
+        let seconds = totalSeconds % 60
+        if hours > 0 {
+            return String(format: "%02d:%02d:%02d", hours, minutes, seconds)
+        }
+        return String(format: "%02d:%02d", minutes, seconds)
     }
-
-    private func formattedCountdown(_ duration: TimeInterval) -> String {
-        let totalSeconds = max(0, Int(duration.rounded(.up)))
-        return String(
-            format: "%02d:%02d",
-            totalSeconds / 60,
-            totalSeconds % 60
-        )
-    }
-
-
-
-
 }
 
 private struct PhoneSessionTimerSelectionView: View {
     let session: MetronomeSession
     @Binding var isPresented: Bool
+
     @State private var customMinutes: Int
 
     init(session: MetronomeSession, isPresented: Binding<Bool>) {
@@ -430,7 +796,7 @@ private struct PhoneSessionTimerSelectionView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("单段会话计时") {
+                Section("单段计时") {
                     timerOptionButton(.off)
                     ForEach(SingleStageSessionTimer.presets, id: \.self) { timer in
                         timerOptionButton(timer)
@@ -451,7 +817,7 @@ private struct PhoneSessionTimerSelectionView: View {
                     .accessibilityIdentifier("sessionTimerCustomApplyButton")
                 }
             }
-            .navigationTitle("计时")
+            .navigationTitle("单段计时")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("关闭") {
@@ -460,6 +826,7 @@ private struct PhoneSessionTimerSelectionView: View {
                 }
             }
         }
+        .presentationDetents([.medium, .large])
     }
 
     private func timerOptionButton(_ timer: SingleStageSessionTimer) -> some View {
@@ -475,10 +842,10 @@ private struct PhoneSessionTimerSelectionView: View {
                 }
             }
         }
-        .accessibilityIdentifier(timerAccessibilityIdentifier(timer))
+        .accessibilityIdentifier(timerOptionIdentifier(timer))
     }
 
-    private func timerAccessibilityIdentifier(_ timer: SingleStageSessionTimer) -> String {
+    private func timerOptionIdentifier(_ timer: SingleStageSessionTimer) -> String {
         switch timer {
         case .off:
             "sessionTimerOptionOff"
@@ -488,691 +855,83 @@ private struct PhoneSessionTimerSelectionView: View {
     }
 }
 
-private struct PhoneRhythmsTab: View {
+private struct PhoneRecordsView: View {
     let session: MetronomeSession
 
-    @State private var editor: RhythmEditorMode?
-    @State private var toastMessage: String?
-    @State private var toastToken = UUID()
-
     var body: some View {
         NavigationStack {
-            ZStack(alignment: .bottom) {
-                Theme.phoneBackground.ignoresSafeArea()
+            ZStack {
+                Color.white.ignoresSafeArea()
 
-                List {
-                    ForEach(session.savedRhythms) { rhythm in
-                        Button {
-                            select(rhythm)
-                        } label: {
-                            rhythmRow(rhythm)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("rhythmRow_\(rhythm.displayName)")
-                        .listRowBackground(Color.white.opacity(0.7))
-                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                            Button(role: .destructive) {
-                                guard canModifyRhythm(rhythm) else { return }
-                                session.deleteRhythm(id: rhythm.id)
-                            } label: {
-                                Label("删除", systemImage: "trash")
-                            }
-
-                            Button {
-                                guard canModifyRhythm(rhythm) else { return }
-                                editor = .edit(rhythm)
-                            } label: {
-                                Label("编辑", systemImage: "pencil")
-                            }
-                            .tint(.blue)
-                        }
-                    }
-                }
-                .listStyle(.plain)
-                .scrollContentBackground(.hidden)
-                .navigationTitle("我的节奏")
-                .toolbar {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button {
-                            editor = .create
-                        } label: {
-                            Image(systemName: "plus")
-                        }
-                        .accessibilityLabel("创建节奏")
-                        .accessibilityIdentifier("addRhythmButton")
-                    }
-                }
-
-                if let toastMessage {
-                    Text(toastMessage)
-                        .font(.system(size: 14, weight: .semibold, design: .rounded))
-                        .foregroundStyle(Theme.onSecondaryButton)
-                        .padding(.horizontal, 18)
-                        .padding(.vertical, 11)
-                        .background(Theme.secondaryButton, in: Capsule())
-                        .padding(.bottom, 20)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                        .accessibilityIdentifier("rhythmToast")
-                }
-            }
-            .animation(.easeInOut(duration: 0.2), value: toastMessage)
-            .sheet(item: $editor) { mode in
-                PhoneRhythmEditor(mode: mode) { result in
-                    switch (mode, result) {
-                    case (.create, .single(let name, let bpm, let accentPattern)):
-                        session.createSingleStageRhythm(
-                            name: name,
-                            bpm: bpm,
-                            accentPattern: accentPattern
-                        )
-                    case (.edit(let rhythm), .single(let name, let bpm, let accentPattern)):
-                        session.updateSingleStageRhythm(
-                            id: rhythm.id,
-                            name: name,
-                            bpm: bpm,
-                            accentPattern: accentPattern
-                        )
-                    case (.create, .multi(let name, let stages)):
-                        session.createMultiStageRhythm(name: name, stages: stages)
-                    case (.edit(let rhythm), .multi(let name, let stages)):
-                        session.updateMultiStageRhythm(
-                            id: rhythm.id,
-                            name: name,
-                            stages: stages
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    private func rhythmRow(_ rhythm: Rhythm) -> some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 5) {
-                Text(rhythm.displayName)
-                    .font(.system(size: 17, weight: .semibold, design: .rounded))
-                    .foregroundStyle(Theme.phoneText)
-
-                Text(rhythm.summary)
-                    .font(.system(size: 13, weight: .medium, design: .rounded))
-                    .foregroundStyle(Theme.phoneText.opacity(0.58))
-            }
-
-            Spacer()
-
-            if rhythm.id == session.currentRhythm.id {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(Theme.accent)
-                    .accessibilityLabel("当前节奏")
-            }
-        }
-        .contentShape(Rectangle())
-        .padding(.vertical, 5)
-    }
-
-    private func select(_ rhythm: Rhythm) {
-        switch session.selectRhythm(id: rhythm.id) {
-        case .selected:
-            showToast("已切换当前节奏")
-        case .blockedByActiveSession:
-            showToast(activeSessionGuardToast)
-        case .notFound:
-            break
-        }
-    }
-
-    private func canModifyRhythm(_ rhythm: Rhythm) -> Bool {
-        guard session.state != .idle, rhythm.id == session.currentRhythm.id else {
-            return true
-        }
-        showToast(activeSessionGuardToast)
-        return false
-    }
-
-    private func showToast(_ message: String) {
-        toastMessage = message
-        let token = UUID()
-        toastToken = token
-        Task { @MainActor in
-            try? await Task.sleep(for: .seconds(2.5))
-            guard toastToken == token else { return }
-            toastMessage = nil
-        }
-    }
-}
-
-private enum RhythmEditorMode: Identifiable {
-    case create
-    case edit(Rhythm)
-
-    var id: String {
-        switch self {
-        case .create:
-            "create"
-        case .edit(let rhythm):
-            rhythm.id.uuidString
-        }
-    }
-
-    var rhythm: Rhythm? {
-        switch self {
-        case .create:
-            nil
-        case .edit(let rhythm):
-            rhythm
-        }
-    }
-}
-
-private enum RhythmEditorResult {
-    case single(name: String?, bpm: BPM, accentPattern: AccentPattern)
-    case multi(name: String, stages: [RhythmStage])
-}
-
-private enum RhythmEditorKind: String, CaseIterable, Identifiable {
-    case single = "单段节奏"
-    case multi = "多段节奏"
-
-    var id: String { rawValue }
-}
-
-private struct RhythmEditorStageDraft: Identifiable, Equatable {
-    let id: UUID
-    var name: String
-    var duration: String
-    var bpm: String
-
-    init(
-        id: UUID = UUID(),
-        name: String = "阶段 1",
-        duration: String = "60",
-        bpm: String = "\(BPM.defaultValue.value)",
-    ) {
-        self.id = id
-        self.name = name
-        self.duration = duration
-        self.bpm = bpm
-    }
-
-    init(stage: RhythmStage) {
-        self.id = stage.id
-        self.name = stage.name
-        self.duration = "\(stage.durationSeconds)"
-        self.bpm = "\(stage.bpm.value)"
-    }
-}
-
-private struct PhoneRhythmEditor: View {
-    @Environment(\.dismiss) private var dismiss
-
-    let mode: RhythmEditorMode
-    let onSave: (RhythmEditorResult) -> Void
-
-    @State private var kind: RhythmEditorKind
-    @State private var name: String
-    @State private var bpmValue: Int
-    @State private var stages: [RhythmEditorStageDraft]
-
-    init(mode: RhythmEditorMode, onSave: @escaping (RhythmEditorResult) -> Void) {
-        self.mode = mode
-        self.onSave = onSave
-
-        let rhythm = mode.rhythm
-        let initialKind: RhythmEditorKind =
-            rhythm?.isSingleStage == false ? .multi : .single
-        let initialBPM = rhythm?.singleStageBPM?.value
-            ?? rhythm?.stages.first?.bpm.value
-            ?? BPM.defaultValue.value
-        let initialStages = rhythm?.stages.map(RhythmEditorStageDraft.init(stage:))
-            ?? [RhythmEditorStageDraft(bpm: "\(initialBPM)")]
-
-        _kind = State(initialValue: initialKind)
-        _name = State(initialValue: rhythm?.name ?? "")
-        _bpmValue = State(initialValue: initialBPM)
-        _stages = State(initialValue: initialStages)
-    }
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section("节奏类型") {
-                    Picker("节奏类型", selection: $kind) {
-                        ForEach(RhythmEditorKind.allCases) { kind in
-                            Text(kind.rawValue).tag(kind)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .accessibilityIdentifier("rhythmTypePicker")
-                    .disabled(mode.rhythm != nil)
-                }
-
-                if kind == .single {
-                    singleStageEditor
-                } else {
-                    multiStageEditor
-                }
-            }
-            .navigationTitle(navigationTitle)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") {
-                        dismiss()
-                    }
-                    .accessibilityIdentifier("cancelRhythmButton")
-                }
-
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") {
-                        guard let result = saveResult else { return }
-                        onSave(result)
-                        dismiss()
-                    }
-                    .disabled(saveResult == nil)
-                    .accessibilityIdentifier("saveRhythmButton")
-                }
-            }
-            .onChange(of: kind) { _, newKind in
-                synchronizeStageDraft(for: newKind)
-            }
-        }
-    }
-
-    private var singleStageEditor: some View {
-        Section("单段节奏") {
-            TextField("名称（可选）", text: $name)
-                .accessibilityIdentifier("rhythmNameField")
-
-            HStack(spacing: 16) {
-                Button {
-                    bpmValue = max(BPM.minimum, bpmValue - 1)
-                } label: {
-                    Image(systemName: "minus")
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("减少 spm")
-                .accessibilityIdentifier("rhythmBPMDecreaseButton")
-
-                VStack(spacing: 2) {
-                    Text("\(bpmValue)")
-                        .font(.system(size: 32, weight: .bold, design: .rounded))
-                        .foregroundStyle(Theme.phoneText)
-                        .accessibilityIdentifier("rhythmBPMValue")
-
-                    Text("spm")
-                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                if session.sessionRecords.isEmpty {
+                    Text("还没有运动记录")
+                        .font(.system(size: 15, weight: .medium, design: .rounded))
                         .foregroundStyle(Theme.phoneText.opacity(0.55))
-                }
-                .frame(maxWidth: .infinity)
-
-                Button {
-                    bpmValue = min(BPM.maximum, bpmValue + 1)
-                } label: {
-                    Image(systemName: "plus")
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("增加 spm")
-                .accessibilityIdentifier("rhythmBPMIncreaseButton")
-            }
-            .frame(height: 54)
-
-            Slider(
-                value: Binding(
-                    get: { Double(bpmValue) },
-                    set: { bpmValue = Int($0.rounded()) }
-                ),
-                in: Double(BPM.minimum)...Double(BPM.maximum),
-                step: 1
-            )
-            .tint(Theme.accent)
-            .accessibilityLabel("单段节奏 spm")
-            .accessibilityIdentifier("rhythmBPMSlider")
-
-        }
-    }
-
-    private var multiStageEditor: some View {
-        Group {
-            Section("节奏") {
-                TextField("节奏名称", text: $name)
-                    .accessibilityIdentifier("rhythmNameField")
-            }
-
-            Section("阶段") {
-                ForEach($stages) { $stage in
-                    let index = stages.firstIndex(where: { $0.id == stage.id }) ?? 0
-
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("阶段 \(index + 1)")
-                            .font(.system(size: 13, weight: .semibold, design: .rounded))
-                            .foregroundStyle(Theme.phoneText.opacity(0.55))
-
-                        TextField("阶段名称", text: $stage.name)
-                            .accessibilityIdentifier("stageNameField_\(index)")
-
-                        HStack(spacing: 12) {
-                            TextField("时长（秒）", text: $stage.duration)
-                                .keyboardType(.numberPad)
-                                .accessibilityIdentifier("stageDurationField_\(index)")
-
-                            TextField("spm", text: $stage.bpm)
-                                .keyboardType(.numberPad)
-                                .accessibilityIdentifier("stageBPMField_\(index)")
-                        }
-
-                        HStack(spacing: 18) {
-                            Button {
-                                moveStage(at: index, by: -1)
-                            } label: {
-                                Label("上移", systemImage: "arrow.up")
+                        .accessibilityIdentifier("emptyRecords")
+                } else {
+                    ScrollView {
+                        LazyVStack(spacing: 14) {
+                            ForEach(session.sessionRecords) { record in
+                                recordCard(record)
                             }
-                            .buttonStyle(.plain)
-                            .disabled(index == 0)
-                            .accessibilityIdentifier("moveStageUpButton_\(index)")
-
-                            Button {
-                                moveStage(at: index, by: 1)
-                            } label: {
-                                Label("下移", systemImage: "arrow.down")
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(index == stages.count - 1)
-                            .accessibilityIdentifier("moveStageDownButton_\(index)")
-
-                            Spacer()
-
-                            Button(role: .destructive) {
-                                removeStage(at: index)
-                            } label: {
-                                Label("删除阶段", systemImage: "trash")
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(stages.count == 1)
-                            .accessibilityIdentifier("removeStageButton_\(index)")
                         }
-                        .font(.system(size: 13, weight: .semibold, design: .rounded))
-                    }
-                    .padding(.vertical, 4)
-                }
-            }
-
-            Section {
-                Button {
-                    addStage()
-                } label: {
-                    Label("添加阶段", systemImage: "plus.circle")
-                }
-                .accessibilityIdentifier("addStageButton")
-
-                if !isMultiStageValid {
-                    Text("节奏名称、阶段名称、正时长和合法 spm 均为必填")
-                        .font(.system(size: 13, weight: .medium, design: .rounded))
-                        .foregroundStyle(.red)
-                        .accessibilityIdentifier("rhythmValidationMessage")
-                }
-            }
-
-            Section {
-                HStack(spacing: 12) {
-                    ForEach(RhythmRecommendationTemplate.allCases) { template in
-                        Button(template.rhythmName) {
-                            applyTemplate(template)
-                        }
-                        .buttonStyle(.bordered)
-                        .buttonBorderShape(.capsule)
-                        .accessibilityIdentifier("rhythmTemplateButton_\(template.id)")
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 18)
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .center)
             }
+            .navigationTitle("运动记录")
         }
     }
 
-    private var navigationTitle: String {
-        switch (mode.rhythm == nil, kind) {
-        case (true, .single):
-            "创建单段节奏"
-        case (false, .single):
-            "编辑单段节奏"
-        case (true, .multi):
-            "创建多段节奏"
-        case (false, .multi):
-            "编辑多段节奏"
-        }
-    }
+    private func recordCard(_ record: SessionRecord) -> some View {
+        HStack(spacing: 14) {
+            RoundedRectangle(cornerRadius: 2)
+                .fill(Theme.accent)
+                .frame(width: 5)
 
-    private var saveResult: RhythmEditorResult? {
-        switch kind {
-        case .single:
-            guard let bpm = BPM(bpmValue) else { return nil }
-            let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
-            return .single(
-                name: trimmedName.isEmpty ? nil : trimmedName,
-                bpm: bpm,
-                accentPattern: .heavyLight
-            )
-        case .multi:
-            guard let rhythmName = validRhythmName,
-                  let builtStages = builtStages else {
-                return nil
-            }
-            return .multi(name: rhythmName, stages: builtStages)
-        }
-    }
-
-    private var isMultiStageValid: Bool {
-        validRhythmName != nil && builtStages != nil
-    }
-
-    private var validRhythmName: String? {
-        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmedName.isEmpty ? nil : trimmedName
-    }
-
-    private var builtStages: [RhythmStage]? {
-        guard !stages.isEmpty else { return nil }
-
-        var result: [RhythmStage] = []
-        result.reserveCapacity(stages.count)
-        for stage in stages {
-            let stageName = stage.name.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !stageName.isEmpty,
-                  let duration = Int(stage.duration),
-                  duration > 0,
-                  let bpmValue = Int(stage.bpm),
-                  let bpm = BPM(bpmValue),
-                  let rhythmStage = RhythmStage(
-                    id: stage.id,
-                    name: stageName,
-                    durationSeconds: duration,
-                    bpm: bpm,
-                    accentPattern: .heavyLight
-                  ) else {
-                return nil
-            }
-            result.append(rhythmStage)
-        }
-        return result
-    }
-
-    private func synchronizeStageDraft(for newKind: RhythmEditorKind) {
-        guard newKind == .multi else {
-            if let firstStage = stages.first,
-               let bpm = Int(firstStage.bpm),
-               BPM(bpm) != nil {
-                bpmValue = bpm
-            }
-            return
-        }
-
-        if stages.isEmpty {
-            stages = [RhythmEditorStageDraft(bpm: "\(bpmValue)")]
-        }
-        if stages[0].name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            stages[0].name = "阶段 1"
-        }
-        if stages[0].duration.isEmpty {
-            stages[0].duration = "60"
-        }
-        if stages[0].bpm.isEmpty {
-            stages[0].bpm = "\(bpmValue)"
-        }
-    }
-
-    private func addStage() {
-        let sourceBPM = stages.last?.bpm ?? "\(bpmValue)"
-        stages.append(
-            RhythmEditorStageDraft(
-                name: "阶段 \(stages.count + 1)",
-                duration: "60",
-                bpm: sourceBPM
-            )
-        )
-    }
-
-    private func applyTemplate(_ template: RhythmRecommendationTemplate) {
-        name = template.rhythmName
-        stages = template.stages.map(RhythmEditorStageDraft.init(stage:))
-    }
-
-    private func removeStage(at index: Int) {
-        guard stages.count > 1, stages.indices.contains(index) else { return }
-        stages.remove(at: index)
-    }
-
-    private func moveStage(at index: Int, by offset: Int) {
-        let destination = index + offset
-        guard stages.indices.contains(index),
-              stages.indices.contains(destination) else {
-            return
-        }
-        stages.swapAt(index, destination)
-    }
-}
-
-private struct PhoneRecordsTab: View {
-    let session: MetronomeSession
-
-    @State private var toastMessage: String?
-    @State private var toastToken = UUID()
-
-    var body: some View {
-        NavigationStack {
-            ZStack(alignment: .bottom) {
-                Theme.phoneBackground.ignoresSafeArea()
-
-                List {
-                    ForEach(session.sessionRecords) { record in
-                        Button {
-                            select(record)
-                        } label: {
-                            recordRow(record)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("recordRow_\(record.id.uuidString)")
-                        .listRowBackground(Color.white.opacity(0.7))
-                    }
-                }
-                .listStyle(.plain)
-                .scrollContentBackground(.hidden)
-                .navigationTitle("运动记录")
-                .overlay {
-                    if session.sessionRecords.isEmpty {
-                        Text("还没有运动记录")
-                            .font(.system(size: 15, weight: .medium, design: .rounded))
-                            .foregroundStyle(Theme.phoneText.opacity(0.58))
-                            .accessibilityIdentifier("emptyRecords")
-                    }
-                }
-
-                if let toastMessage {
-                    Text(toastMessage)
-                        .font(.system(size: 14, weight: .semibold, design: .rounded))
-                        .foregroundStyle(Theme.onSecondaryButton)
-                        .padding(.horizontal, 18)
-                        .padding(.vertical, 11)
-                        .background(Theme.secondaryButton, in: Capsule())
-                        .padding(.bottom, 20)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                        .accessibilityIdentifier("recordToast")
-                }
-            }
-            .animation(.easeInOut(duration: 0.2), value: toastMessage)
-        }
-    }
-
-    private func recordRow(_ record: SessionRecord) -> some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 5) {
-                Text(formattedDate(record.date))
-                    .font(.system(size: 12, weight: .medium, design: .rounded))
-                    .foregroundStyle(Theme.phoneText.opacity(0.52))
-
-                Text(record.snapshot.rhythm.displayName)
+            VStack(alignment: .leading, spacing: 7) {
+                Text(recordTitle(record))
                     .font(.system(size: 17, weight: .semibold, design: .rounded))
                     .foregroundStyle(Theme.phoneText)
-                    .accessibilityIdentifier("recordRhythmTitle")
+                    .accessibilityIdentifier("recordTitle")
 
-                HStack(spacing: 8) {
-                    Text("实际时长 \(formattedDuration(record.durationSeconds))")
-                    Text("已完成")
+                Text(record.date.formatted(.dateTime.year().month().day().hour().minute()))
+                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                    .foregroundStyle(Theme.phoneText.opacity(0.5))
+
+                HStack(spacing: 12) {
+                    Label(formattedDuration(record.durationSeconds), systemImage: "timer")
+                    Label("--", systemImage: "location.fill")
+                    Label("--", systemImage: "flame.fill")
                 }
-                .font(.system(size: 13, weight: .medium, design: .rounded))
-                .foregroundStyle(Theme.phoneText.opacity(0.58))
+                .font(.system(size: 12, weight: .medium, design: .rounded))
+                .foregroundStyle(Theme.phoneText.opacity(0.62))
             }
 
-            Spacer()
-
-            Text("切换节奏")
-                .font(.system(size: 13, weight: .semibold, design: .rounded))
-                .foregroundStyle(Theme.accent.opacity(0.9))
+            Spacer(minLength: 0)
         }
-        .contentShape(Rectangle())
-        .padding(.vertical, 6)
+        .padding(16)
+        .background(Color.white, in: RoundedRectangle(cornerRadius: 16))
+        .overlay {
+            RoundedRectangle(cornerRadius: 16)
+                .stroke(Color.black.opacity(0.07), lineWidth: 1)
+        }
+        .shadow(color: Color.black.opacity(0.05), radius: 8, y: 3)
     }
 
-    private func select(_ record: SessionRecord) {
-        switch session.loadSessionRecord(id: record.id) {
-        case .selected:
-            showToast("已切换当前节奏")
-        case .blockedByActiveSession:
-            showToast(activeSessionGuardToast)
-        case .notFound:
-            break
+    private func recordTitle(_ record: SessionRecord) -> String {
+        if record.snapshot.rhythm.isSingleStage {
+            let bpm = record.snapshot.rhythm.singleStageBPM?.value
+                ?? record.snapshot.rhythm.stages.first?.bpm.value
+                ?? BPM.defaultValue.value
+            return "单段 · \(bpm) spm"
         }
-    }
-
-    private func showToast(_ message: String) {
-        toastMessage = message
-        let token = UUID()
-        toastToken = token
-        Task { @MainActor in
-            try? await Task.sleep(for: .seconds(2.5))
-            guard toastToken == token else { return }
-            toastMessage = nil
-        }
-    }
-
-    private func formattedDate(_ date: Date) -> String {
-        date.formatted(
-            .dateTime
-                .year()
-                .month()
-                .day()
-                .hour()
-                .minute()
-        )
+        return "阶段训练 · \(record.snapshot.rhythm.stages.count) 段"
     }
 
     private func formattedDuration(_ duration: TimeInterval) -> String {
         let totalSeconds = max(0, Int(duration.rounded(.down)))
-        return String(
-            format: "%02d:%02d",
-            totalSeconds / 60,
-            totalSeconds % 60
-        )
+        return String(format: "%02d:%02d", totalSeconds / 60, totalSeconds % 60)
     }
 }
