@@ -11,6 +11,8 @@
 		488092AC70BC4C4E83DE5666 /* TickyPhoneAudio in Frameworks */ = {isa = PBXBuildFile; productRef = B6CEABA57A35CCE37D0FEFB9 /* TickyPhoneAudio */; };
 		6680FBECA0525404E632E4F3 /* TickyPhoneUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 63EB04835FA872FDBC48BC9D /* TickyPhoneUITests.swift */; };
 		A1B2C3D4E5F60718293A4B5C /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5D /* Theme.swift */; };
+		A1B2C3D4E5F60718293A4B60 /* V3StageTrainingViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B61 /* V3StageTrainingViews.swift */; };
+		A1B2C3D4E5F60718293A4B62 /* V3StageTrainingUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B63 /* V3StageTrainingUITests.swift */; };
 		B9619C2867DEE991B3D8CE7B /* TickyCore in Frameworks */ = {isa = PBXBuildFile; productRef = E1DC1D6116315EF641D44FA5 /* TickyCore */; };
 		D9137AEEE9E5BD450837EB71 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B2E84698019F0D90CB8B8DF8 /* Foundation.framework */; };
 		EBCBDF94A18EEF2C8F735610 /* TickyPhoneApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = B749C5FF5614DCEE898E7355 /* TickyPhoneApp.swift */; };
@@ -60,6 +62,8 @@
 		6251DB65029859DB026EB051 /* TickyPhoneUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TickyPhoneUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		63EB04835FA872FDBC48BC9D /* TickyPhoneUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TickyPhoneUITests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60718293A4B5D /* Theme.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A4B61 /* V3StageTrainingViews.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = V3StageTrainingViews.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A4B63 /* V3StageTrainingUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = V3StageTrainingUITests.swift; sourceTree = "<group>"; };
 		B2E84698019F0D90CB8B8DF8 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS14.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
 		B749C5FF5614DCEE898E7355 /* TickyPhoneApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TickyPhoneApp.swift; sourceTree = "<group>"; };
 		F60000000000000000000001 /* TickyWatch.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; path = TickyWatch.xcodeproj; sourceTree = "<group>"; };
@@ -100,6 +104,7 @@
 			isa = PBXGroup;
 			children = (
 				63EB04835FA872FDBC48BC9D /* TickyPhoneUITests.swift */,
+				A1B2C3D4E5F60718293A4B63 /* V3StageTrainingUITests.swift */,
 			);
 			path = PhoneUITests;
 			sourceTree = "<group>";
@@ -108,6 +113,7 @@
 			isa = PBXGroup;
 			children = (
 				B749C5FF5614DCEE898E7355 /* TickyPhoneApp.swift */,
+				A1B2C3D4E5F60718293A4B61 /* V3StageTrainingViews.swift */,
 				FEBF15ACB42A8BCFF68077D5 /* Info.plist */,
 			);
 			path = Phone;
@@ -273,6 +279,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				6680FBECA0525404E632E4F3 /* TickyPhoneUITests.swift in Sources */,
+				A1B2C3D4E5F60718293A4B62 /* V3StageTrainingUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -281,6 +288,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				EBCBDF94A18EEF2C8F735610 /* TickyPhoneApp.swift in Sources */,
+				A1B2C3D4E5F60718293A4B60 /* V3StageTrainingViews.swift in Sources */,
 				A1B2C3D4E5F60718293A4B5C /* Theme.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
