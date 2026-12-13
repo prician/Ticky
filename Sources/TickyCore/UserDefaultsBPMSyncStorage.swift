@@ -50,7 +50,10 @@ public struct UserDefaultsBPMSyncStorage: BPMStorage,
             return reconciledCurrentRhythm(rhythm)
         }
 
-        let bpm = loadBPM().flatMap(BPM.init) ?? .defaultValue
+        let bpm = loadBPM()
+            .flatMap(BPM.init)
+            .flatMap { $0.isValidFixedCadence ? $0 : nil }
+            ?? .defaultValue
         let rhythm = Rhythm.defaultSingleStage(bpm: bpm)
         saveCurrentRhythm(rhythm)
         return rhythm
@@ -110,7 +113,9 @@ public struct UserDefaultsBPMSyncStorage: BPMStorage,
 
     nonisolated private func reconciledCurrentRhythm(_ rhythm: Rhythm) -> Rhythm {
         guard rhythm.isSingleStage,
-              let storedBPM = loadBPM().flatMap(BPM.init),
+              let storedBPM = loadBPM()
+                .flatMap(BPM.init)
+                .flatMap({ $0.isValidFixedCadence ? $0 : nil }),
               let stage = rhythm.stages.first,
               storedBPM != stage.bpm,
               let updatedStage = RhythmStage(

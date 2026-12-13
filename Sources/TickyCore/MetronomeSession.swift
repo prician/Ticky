@@ -205,7 +205,10 @@ public final class MetronomeSession {
         sessionRecordStorage: (any SessionRecordStorage)? = nil,
         clock: any MetronomeSessionClock = SystemMetronomeSessionClock()
     ) {
-        let bpm = bpmStorage.loadBPM().flatMap(BPM.init) ?? .defaultValue
+        let bpm = bpmStorage.loadBPM()
+            .flatMap(BPM.init)
+            .flatMap { $0.isValidFixedCadence ? $0 : nil }
+            ?? .defaultValue
         let rhythm = Rhythm.singleStage(bpm: bpm)!
         self.init(
             audioPlaybackService: audioPlaybackService,
