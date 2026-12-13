@@ -6,7 +6,7 @@ import TickyCore
 final class V3SessionCoreTests: XCTestCase {
     func test固定步频与阶段训练配置分离且阶段边界受限() throws {
         let oneStage = try XCTUnwrap(
-            WorkoutStage(minutes: 10, bpm: BPM(170)!)
+            WorkoutStage(minutes: 10, bpm: BPM(60)!)
         )
         XCTAssertNil(WorkoutStage(minutes: 0, bpm: BPM(170)!))
         XCTAssertNil(WorkoutStage(minutes: 121, bpm: BPM(170)!))
@@ -23,6 +23,10 @@ final class V3SessionCoreTests: XCTestCase {
 
         let session = V3SessionAudioSpy.makeSession()
         let fixed = try XCTUnwrap(BPM(180))
+        XCTAssertFalse(session.configureFixedCadence(
+            bpm: try XCTUnwrap(BPM(60)),
+            singleStageTimer: .off
+        ))
         XCTAssertTrue(session.configureFixedCadence(
             bpm: fixed,
             singleStageTimer: .minutes(15)
