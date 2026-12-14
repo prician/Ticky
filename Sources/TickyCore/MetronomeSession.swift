@@ -451,7 +451,8 @@ public final class MetronomeSession {
 
     @discardableResult
     public func resolveWorkoutCompletion(
-        _ action: WorkoutCompletionAction
+        _ action: WorkoutCompletionAction,
+        recordID: UUID? = nil
     ) throws -> Bool {
         guard state == .paused, let decision = completionDecision,
               decision.actions.contains(action) else {
@@ -467,8 +468,65 @@ public final class MetronomeSession {
             return true
         case .finishAndSave:
             try audioPlaybackService.stop()
-            finishSession(error: nil, completesRecord: true)
+            finishSession(error: nil, completesRecord: true, recordID: recordID)
             return true
+        }
+    }
+
+    /// Mirrors an authoritative shared-workout state into the local audio session.
+    public func synchronizeSharedWorkoutState(
+        elapsedSeconds: TimeInterval,
+        isPaused: Bool,
+        currentBPM: BPM?,
+        stageIndex: Int? = nil
+    ) {
+        guard state != .idle, executionSnapshot != nil else { return }
+
+        let elapsed = max(0, elapsedSeconds)
+        accumulatedPlaybackSeconds = elapsed
+        lastExecutionDurationSeconds = elapsed
+        if let stageIndex {
+            lastAppliedStageIndex = stageIndex
+        }
+
+        if isPaused {
+            if state == .playing {
+                try? audioPlaybackService.pause()
+            }
+            playbackStartedAt = nil
+            state = .paused
+        } else {
+            if completionDecision != nil {
+                isOpenEndedWorkout = true
+            }
+            completionDecision = nil
+            if state == .paused {
+                try? audioPlaybackService.resume()
+            }
+            playbackStartedAt = clock.now()
+            state = .playing
+        }
+
+        if let currentBPM,
+           (try? audioPlaybackService.changeBPM(
+               to: currentBPM,
+               accentPattern: .heavyLight,
+               restartsAccentCycle: false
+           )) != nil {
+            liveSessionBPM = currentBPM
+        }
+
+        if isPaused,
+           !isOpenEndedWorkout,
+           completionDecision == nil,
+           let snapshot = executionSnapshot,
+           let reason = sharedCompletionReason(for: snapshot, elapsed: elapsed) {
+            let decision = WorkoutCompletionDecision(
+                reason: reason,
+                bpm: currentBPM ?? bpm
+            )
+            completionDecision = decision
+            onWorkoutCompletionDecision?(decision)
         }
     }
 
@@ -811,10 +869,36 @@ public final class MetronomeSession {
     }
 
     public func end() throws {
+        try end(recordID: nil, durationSeconds: nil, endedAt: nil)
+    }
+
+    public func end(
+        recordID: UUID,
+        durationSeconds: TimeInterval? = nil,
+        endedAt: Date? = nil
+    ) throws {
+        try end(
+            recordID: Optional(recordID),
+            durationSeconds: durationSeconds,
+            endedAt: endedAt
+        )
+    }
+
+    private func end(
+        recordID: UUID?,
+        durationSeconds: TimeInterval?,
+        endedAt: Date?
+    ) throws {
         guard state != .idle else { return }
 
         try audioPlaybackService.stop()
-        finishSession(error: nil, completesRecord: true)
+        finishSession(
+            error: nil,
+            completesRecord: true,
+            recordID: recordID,
+            durationSeconds: durationSeconds,
+            endedAt: endedAt
+        )
     }
 
     public func refreshExecutionProgress() {
@@ -968,16 +1052,23 @@ public final class MetronomeSession {
         }
     }
 
-    private func finishSession(error: MetronomeSessionError?, completesRecord: Bool) {
+    private func finishSession(
+        error: MetronomeSessionError?,
+        completesRecord: Bool,
+        recordID: UUID? = nil,
+        durationSeconds: TimeInterval? = nil,
+        endedAt: Date? = nil
+    ) {
         accumulatePlaybackSeconds()
         playbackStartedAt = nil
-        lastExecutionDurationSeconds = accumulatedPlaybackSeconds
+        lastExecutionDurationSeconds = max(0, durationSeconds ?? accumulatedPlaybackSeconds)
         accumulatedPlaybackSeconds = 0
 
         if completesRecord, let snapshot = activeSnapshot {
             let record = SessionRecord(
+                id: recordID ?? UUID(),
                 snapshot: snapshot,
-                date: clock.now(),
+                date: endedAt ?? clock.now(),
                 durationSeconds: lastExecutionDurationSeconds,
                 isCompleted: true
             )
@@ -1063,6 +1154,26 @@ public final class MetronomeSession {
             liveSessionBPM = stage.bpm
             lastAppliedStageIndex = stageIndex
             onStageTransition?(legacyStage(from: stage, index: stageIndex))
+        }
+    }
+
+    private func sharedCompletionReason(
+        for snapshot: WorkoutExecutionSnapshot,
+        elapsed: TimeInterval
+    ) -> WorkoutCompletionReason? {
+        switch snapshot.mode {
+        case .fixedCadence:
+            guard let duration = snapshot.singleStageTimer?.durationSeconds,
+                  elapsed >= duration else {
+                return nil
+            }
+            return .singleStageTimerCompleted
+        case .stageTraining:
+            let totalDuration = snapshot.stages.reduce(0) {
+                $0 + TimeInterval($1.durationSeconds)
+            }
+            guard elapsed >= totalDuration else { return nil }
+            return .stageTrainingCompleted
         }
     }
 

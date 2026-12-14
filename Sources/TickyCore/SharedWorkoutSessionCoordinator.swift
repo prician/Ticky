@@ -1,0 +1,226 @@
+import Foundation
+import Observation
+
+@MainActor
+@Observable
+public final class SharedWorkoutSessionCoordinator {
+    public let core: SharedWorkoutSyncCore
+    public let session: MetronomeSession
+    public let localDevice: SharedWorkoutDeviceIdentity
+
+    public private(set) var countdownDeadline: Date?
+    public private(set) var isEndConfirmationPresented = false
+    public var shouldShowCompletionDecisionLocally: Bool {
+        guard localDevice.role != .watch else { return true }
+        return !hasCounterpartForActiveSession || !core.isCounterpartAvailable
+    }
+    public var onRemoteRecord: ((SessionRecord, SharedWorkoutExecutionState) -> Void)?
+    public var onLocalWorkoutStarted: ((Date) -> Void)?
+
+    private var startedSessionIDs: Set<UUID> = []
+    private var hasCounterpartForActiveSession = false
+
+    public init(
+        core: SharedWorkoutSyncCore,
+        session: MetronomeSession,
+        localDevice: SharedWorkoutDeviceIdentity
+    ) {
+        self.core = core
+        self.session = session
+        self.localDevice = localDevice
+        core.onEvent = { [weak self] event in
+            self?.handle(event)
+        }
+    }
+
+    @discardableResult
+    public func beginIPhoneWorkout(
+        using snapshot: WorkoutExecutionSnapshot
+    ) -> SharedWorkoutBeginOutcome {
+        begin(core.beginIPhoneWorkout(using: snapshot))
+    }
+
+    @discardableResult
+    public func beginWatchWorkout(
+        using snapshot: WorkoutExecutionSnapshot
+    ) -> SharedWorkoutBeginOutcome {
+        begin(core.beginWatchWorkout(using: snapshot))
+    }
+
+    @discardableResult
+    public func finishCountdown() -> Bool {
+        _ = core.confirmCountdown()
+        guard let state = core.state, state.phase == .playing else { return false }
+        countdownDeadline = nil
+        startSessionIfNeeded(with: state)
+        return true
+    }
+
+    public func pause() {
+        core.pause()
+    }
+
+    public func resume() {
+        core.resume()
+    }
+
+    public func adjustPausedBPM(_ bpm: BPM) {
+        session.setBPM(bpm.value)
+        core.adjustPausedBPM(bpm)
+    }
+
+    public func requestEnd() {
+        core.requestEnd()
+    }
+
+    public func cancelEnd() {
+        isEndConfirmationPresented = false
+        core.cancelEnd()
+    }
+
+    @discardableResult
+    public func confirmEnd() -> Bool {
+        isEndConfirmationPresented = false
+        return core.confirmEnd()
+    }
+
+    public func resolveCompletion(_ action: WorkoutCompletionAction) {
+        switch action {
+        case .continueWorkout:
+            guard (try? session.resolveWorkoutCompletion(action)) == true else { return }
+            core.resume()
+        case .finishAndSave:
+            core.requestEnd()
+            _ = core.confirmEnd()
+        }
+    }
+
+    public func handleNaturalCompletion() {
+        core.pause()
+    }
+
+    public func refresh() {
+        core.refresh()
+        session.refreshExecutionProgress()
+    }
+
+    private func begin(_ outcome: SharedWorkoutBeginOutcome) -> SharedWorkoutBeginOutcome {
+        if case .ended = core.state?.phase {
+            core.acknowledgeEnded()
+        }
+        switch outcome {
+        case .started:
+            isEndConfirmationPresented = false
+            hasCounterpartForActiveSession = core.isCounterpartAvailable
+        case .adoptedWatchWorkout:
+            hasCounterpartForActiveSession = true
+            if let state = core.state {
+                startSessionIfNeeded(with: state)
+            }
+        case .alreadyActive, .invalidSnapshot:
+            break
+        }
+        return outcome
+    }
+
+    private func handle(_ event: SharedWorkoutSyncEvent) {
+        switch event {
+        case .countdown(let deadline):
+            countdownDeadline = deadline
+            isEndConfirmationPresented = false
+
+        case .started:
+            countdownDeadline = nil
+            if localDevice.role == .watch,
+               core.state?.session.originatingDevice.role == .iPhone {
+                hasCounterpartForActiveSession = true
+            }
+            if let state = core.state {
+                startSessionIfNeeded(with: state)
+            }
+
+        case .paused, .resumed, .pauseBPMChanged, .stageChanged:
+            if let state = core.state {
+                syncSession(with: state)
+            }
+
+        case .endRequested(let device):
+            isEndConfirmationPresented = device == localDevice
+            if let state = core.state {
+                syncSession(with: state)
+            }
+
+        case .ended(let record):
+            countdownDeadline = nil
+            isEndConfirmationPresented = false
+            hasCounterpartForActiveSession = false
+            if let endedState = core.state ?? core.latestRemoteState {
+                if session.state != .idle {
+                    try? session.end(
+                        recordID: record.id,
+                        durationSeconds: record.durationSeconds,
+                        endedAt: record.date
+                    )
+                } else {
+                    onRemoteRecord?(record, endedState)
+                }
+                if core.state?.phase == .ended {
+                    core.acknowledgeEnded()
+                }
+            }
+
+        case .adoptedWatchWorkout:
+            if let state = core.state {
+                startSessionIfNeeded(with: state)
+            }
+
+        case .joinedIPhoneWorkout:
+            hasCounterpartForActiveSession = true
+            if let state = core.state {
+                startSessionIfNeeded(with: state)
+            }
+        }
+    }
+
+    private func startSessionIfNeeded(with state: SharedWorkoutExecutionState) {
+        guard state.phase.isActive else { return }
+        if session.state == .idle {
+            guard session.startWorkout(
+                using: state.executionSnapshot,
+                elapsedSeconds: state.elapsedSeconds,
+                isPaused: state.phase != .playing,
+                currentBPM: state.currentBPM
+            ) else {
+                return
+            }
+        } else {
+            syncSession(with: state, pausedOverride: state.phase != .playing)
+        }
+
+        guard startedSessionIDs.insert(state.session.id).inserted,
+              state.shouldWriteHealthKit(on: localDevice) else {
+            return
+        }
+        let startedAt = state.startsAt ?? state.countdownDeadline
+        onLocalWorkoutStarted?(startedAt)
+    }
+
+    private func syncSession(
+        with state: SharedWorkoutExecutionState,
+        pausedOverride: Bool? = nil
+    ) {
+        if session.state == .idle {
+            startSessionIfNeeded(with: state)
+            return
+        }
+        let isPaused = pausedOverride ?? (state.phase != .playing)
+        session.synchronizeSharedWorkoutState(
+            elapsedSeconds: isPaused
+                ? state.elapsedSeconds
+                : core.currentElapsed() ?? state.elapsedSeconds,
+            isPaused: isPaused,
+            currentBPM: state.currentBPM,
+            stageIndex: state.currentStageIndex
+        )
+    }
+}

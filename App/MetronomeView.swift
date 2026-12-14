@@ -10,10 +10,10 @@ private enum WatchTwoPage: Int {
 struct MetronomeView: View {
     let session: MetronomeSession
     let workoutRuntime: V3WorkoutRuntime
+    let workoutCoordinator: SharedWorkoutSessionCoordinator
     @State private var standbyPage = WatchTwoPage.first
     @State private var workoutPage = WatchTwoPage.first
     @State private var countdownSeconds: Int? = nil
-    @State private var showingEndConfirmation = false
     @State private var showingSessionTimer = false
     @State private var showingSavedToast = false
 
@@ -30,7 +30,13 @@ struct MetronomeView: View {
             },
             set: { newValue in
                 guard crownAdjustmentEnabled else { return }
-                session.setBPMFromDigitalCrown(Int(newValue.rounded()))
+                let value = Int(newValue.rounded())
+                if session.state == .paused {
+                    guard let bpm = BPM(value) else { return }
+                    workoutCoordinator.adjustPausedBPM(bpm)
+                } else {
+                    session.setBPMFromDigitalCrown(value)
+                }
             }
         )
     }
@@ -137,9 +143,26 @@ struct MetronomeView: View {
             guard session.state == .playing else { return }
 
             while !Task.isCancelled, session.state == .playing {
-                session.refreshExecutionProgress()
+                workoutCoordinator.refresh()
                 await workoutRuntime.refreshMetrics()
                 try? await Task.sleep(for: .seconds(1))
+            }
+        }
+        .task(id: workoutCoordinator.countdownDeadline) {
+            guard let deadline = workoutCoordinator.countdownDeadline else {
+                countdownSeconds = nil
+                return
+            }
+
+            while !Task.isCancelled {
+                let remaining = Int(ceil(deadline.timeIntervalSinceNow))
+                countdownSeconds = max(1, remaining)
+                guard deadline.timeIntervalSinceNow > 0 else {
+                    countdownSeconds = nil
+                    _ = workoutCoordinator.finishCountdown()
+                    return
+                }
+                try? await Task.sleep(for: .milliseconds(200))
             }
         }
         .onChange(of: session.state) { oldState, newState in
@@ -150,7 +173,6 @@ struct MetronomeView: View {
                 }
             } else if newState == .idle {
                 workoutPage = .first
-                showingEndConfirmation = false
                 if oldState != .idle, session.error == nil {
                     showSavedToast()
                 }
@@ -158,7 +180,10 @@ struct MetronomeView: View {
         }
         .confirmationDialog(
             "结束本次运动？",
-            isPresented: $showingEndConfirmation,
+            isPresented: Binding(
+                get: { workoutCoordinator.isEndConfirmationPresented },
+                set: { if !$0 { workoutCoordinator.cancelEnd() } }
+            ),
             titleVisibility: .visible
         ) {
             Button("结束并保存", role: .destructive, action: endWorkout)
@@ -414,7 +439,7 @@ struct MetronomeView: View {
                     foreground: Theme.onSecondaryButton,
                     height: adapt(46),
                     fontSize: adapt(13),
-                    action: { showingEndConfirmation = true }
+                    action: workoutCoordinator.requestEnd
                 )
                 .accessibilityIdentifier("endButton")
             }
@@ -601,7 +626,7 @@ struct MetronomeView: View {
     private func beginCountdown() {
         guard countdownSeconds == nil,
               canStartWorkout,
-              session.makeExecutionSnapshot() != nil else {
+              let snapshot = session.makeExecutionSnapshot() else {
             return
         }
 
@@ -609,41 +634,25 @@ struct MetronomeView: View {
             showingSavedToast = false
         }
         Task { await workoutRuntime.prepareForWorkout() }
-        countdownSeconds = 3
-
-        Task { @MainActor in
-            for remaining in [3, 2, 1] {
-                countdownSeconds = remaining
-                try? await Task.sleep(for: .seconds(1))
-            }
-            countdownSeconds = nil
-            guard session.startWorkout() else { return }
-            await workoutRuntime.startHealthWorkout(at: Date())
-        }
+        _ = workoutCoordinator.beginWatchWorkout(using: snapshot)
     }
 
     private func togglePlayback() {
         guard session.completionDecision == nil else { return }
 
-        do {
-            if session.state == .playing {
-                try session.pause()
-            } else {
-                try session.resume()
-            }
-        } catch {}
+        if session.state == .playing {
+            workoutCoordinator.pause()
+        } else {
+            workoutCoordinator.resume()
+        }
     }
 
     private func endWorkout() {
-        do {
-            try session.end()
-        } catch {}
+        _ = workoutCoordinator.confirmEnd()
     }
 
     private func resolveCompletion(_ action: WorkoutCompletionAction) {
-        do {
-            _ = try session.resolveWorkoutCompletion(action)
-        } catch {}
+        workoutCoordinator.resolveCompletion(action)
     }
 
     private func retryWorkout() {

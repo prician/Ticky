@@ -11,7 +11,9 @@ struct TickyPhoneApp: App {
     @State private var session: MetronomeSession
     @State private var workoutRuntime: V3WorkoutRuntime
     @State private var syncCore: SharedConfigurationSyncCore
+    @State private var workoutCoordinator: SharedWorkoutSessionCoordinator
     private let syncTransport: WatchConnectivitySharedConfigurationTransport
+    private let workoutSyncTransport: WatchConnectivityWorkoutSyncTransport
 
     init() {
         let defaults = UserDefaults.standard
@@ -44,15 +46,42 @@ struct TickyPhoneApp: App {
             deviceID: sourceID,
             legacyRecords: session.sessionRecords
         )
+        let workoutSyncTransport = WatchConnectivityWorkoutSyncTransport()
+        let localDevice = SharedWorkoutDeviceIdentity(role: .iPhone, sourceID: sourceID)
+        let workoutSyncCore = SharedWorkoutSyncCore(
+            localDevice: localDevice,
+            transport: workoutSyncTransport
+        )
+        let workoutCoordinator = SharedWorkoutSessionCoordinator(
+            core: workoutSyncCore,
+            session: session,
+            localDevice: localDevice
+        )
         session.onSharedConfigurationChange = { [weak syncCore] change in
             syncCore?.localChange(change)
         }
-        session.onSessionRecordCreated = { [weak session, weak syncCore, weak workoutRuntime] record in
+        session.onSessionRecordCreated = { [weak session, weak syncCore, weak workoutRuntime, weak workoutCoordinator] record in
             syncCore?.localChange(.saveSessionRecord(record))
-            guard let session else { return }
-            workoutRuntime?.handleSessionRecordCreated(record, session: session)
+            guard let session, let workoutRuntime else { return }
+            workoutRuntime.handleSessionRecordCreated(
+                record,
+                session: session,
+                sharedState: workoutCoordinator?.core.state
+            )
+        }
+        session.onWorkoutCompletionDecision = { [weak workoutCoordinator] _ in
+            workoutCoordinator?.handleNaturalCompletion()
+        }
+        workoutCoordinator.onLocalWorkoutStarted = { [weak workoutRuntime] startedAt in
+            Task { @MainActor in
+                await workoutRuntime?.startHealthWorkout(at: startedAt)
+            }
+        }
+        workoutCoordinator.onRemoteRecord = { [weak workoutRuntime] record, state in
+            workoutRuntime?.handleRemoteRecord(record, state: state)
         }
         transport.attach(to: syncCore)
+        workoutSyncTransport.attach(to: workoutSyncCore)
         for record in session.sessionRecords {
             syncCore.localChange(.saveSessionRecord(record))
         }
@@ -61,18 +90,26 @@ struct TickyPhoneApp: App {
         _session = State(initialValue: session)
         _workoutRuntime = State(initialValue: workoutRuntime)
         _syncCore = State(initialValue: syncCore)
+        _workoutCoordinator = State(initialValue: workoutCoordinator)
         syncTransport = transport
+        self.workoutSyncTransport = workoutSyncTransport
     }
 
     var body: some Scene {
         WindowGroup {
-            PhoneTabShell(session: session, workoutRuntime: workoutRuntime)
+            PhoneTabShell(
+                session: session,
+                workoutRuntime: workoutRuntime,
+                workoutCoordinator: workoutCoordinator
+            )
                 .task {
                     syncTransport.activate()
+                    workoutSyncTransport.activate()
                 }
                 .onChange(of: scenePhase) { _, phase in
                     guard phase == .active else { return }
                     syncTransport.activate()
+                    workoutSyncTransport.activate()
                 }
         }
     }
@@ -86,6 +123,7 @@ private enum PhoneTab: Hashable {
 private struct PhoneTabShell: View {
     let session: MetronomeSession
     let workoutRuntime: V3WorkoutRuntime
+    let workoutCoordinator: SharedWorkoutSessionCoordinator
     @State private var stageTrainingConfiguration = V3StageTrainingConfiguration()
     @State private var selectedTab = PhoneTab.home
 
@@ -95,7 +133,8 @@ private struct PhoneTabShell: View {
                 PhoneHomeView(
                     session: session,
                     stageTrainingConfiguration: $stageTrainingConfiguration,
-                    workoutRuntime: workoutRuntime
+                    workoutRuntime: workoutRuntime,
+                    workoutCoordinator: workoutCoordinator
                 )
                     .tabItem {
                         Label("首页", systemImage: "house")
@@ -152,6 +191,7 @@ private struct PhoneHomeView: View {
     let session: MetronomeSession
     @Binding var stageTrainingConfiguration: V3StageTrainingConfiguration
     let workoutRuntime: V3WorkoutRuntime
+    let workoutCoordinator: SharedWorkoutSessionCoordinator
 
     @State private var showingTimerSelection = false
     @State private var showingStageTrainingSettings = false
@@ -210,14 +250,14 @@ private struct PhoneHomeView: View {
                         V3StageTrainingWorkoutView(
                             session: session,
                             metricsPresentation: workoutRuntime.metricsPresentation,
-                            refreshMetrics: { await workoutRuntime.refreshMetrics() },
-                            onExit: finishWorkout
+                            workoutCoordinator: workoutCoordinator,
+                            refreshMetrics: { await workoutRuntime.refreshMetrics() }
                         )
                     } else {
                         PhoneWorkoutView(
                             session: session,
                             workoutRuntime: workoutRuntime,
-                            onFinished: finishWorkout
+                            workoutCoordinator: workoutCoordinator
                         )
                     }
                 } else {
@@ -225,6 +265,10 @@ private struct PhoneHomeView: View {
                 }
             }
             .interactiveDismissDisabled()
+        }
+        .onChange(of: session.state) { oldState, newState in
+            guard oldState != .idle, newState == .idle, showingWorkoutFlow else { return }
+            finishWorkout()
         }
     }
 
@@ -402,49 +446,65 @@ private struct PhoneHomeView: View {
 
     private func startStandbyWorkout() {
         Task { await workoutRuntime.prepareForWorkout() }
-        if stageTrainingConfiguration.isEnabled {
-            startStageTrainingCountdown()
-        } else {
-            startCountdown()
-        }
-    }
 
-    private func startCountdown() {
-        guard let bpm = BPM(fixedBPM),
+        if stageTrainingConfiguration.isEnabled {
+            stageTrainingConfiguration.ensureDefaultStages()
+            guard let stages = stageTrainingConfiguration.workoutStages,
+                  session.configureStageTraining(stages) else {
+                return
+            }
+        } else {
+            guard let bpm = BPM(fixedBPM),
               session.configureFixedCadence(
                 bpm: bpm,
                 singleStageTimer: session.singleStageTimer
               ) else {
-            return
+                return
+            }
         }
-        isCountingDown = true
-        showingWorkoutFlow = true
-    }
 
-    private func startStageTrainingCountdown() {
-        stageTrainingConfiguration.ensureDefaultStages()
-        guard let stages = stageTrainingConfiguration.workoutStages,
-              session.configureStageTraining(stages) else {
+        guard let snapshot = session.makeExecutionSnapshot() else {
             return
         }
-        isCountingDown = true
-        showingWorkoutFlow = true
+
+        switch workoutCoordinator.beginIPhoneWorkout(using: snapshot) {
+        case .started:
+            isCountingDown = true
+            showingWorkoutFlow = true
+        case .adoptedWatchWorkout:
+            isCountingDown = false
+            showingWorkoutFlow = true
+            showToast("已同步 Apple Watch 当前运动")
+        case .alreadyActive, .invalidSnapshot:
+            break
+        }
     }
 
     private func finishCountdown() {
-        guard session.startWorkout() else {
+        guard workoutCoordinator.finishCountdown() else {
             showingWorkoutFlow = false
             isCountingDown = false
             return
         }
         isCountingDown = false
-        let startedAt = Date()
-        Task { await workoutRuntime.startHealthWorkout(at: startedAt) }
     }
 
     private func finishWorkout() {
+        guard showingWorkoutFlow else { return }
         showingWorkoutFlow = false
+        isCountingDown = false
         showToast(savedWorkoutToast)
+    }
+
+    private func showToast(_ message: String) {
+        toastMessage = message
+        let token = UUID()
+        toastToken = token
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(2.5))
+            guard toastToken == token else { return }
+            toastMessage = nil
+        }
     }
 
     private func timerShortcutIdentifier(_ timer: SingleStageSessionTimer) -> String {
@@ -485,16 +545,6 @@ private struct PhoneHomeView: View {
         .padding(.horizontal, 32)
     }
 
-    private func showToast(_ message: String) {
-        toastMessage = message
-        let token = UUID()
-        toastToken = token
-        Task { @MainActor in
-            try? await Task.sleep(for: .seconds(2.5))
-            guard toastToken == token else { return }
-            toastMessage = nil
-        }
-    }
 }
 
 private struct PhoneCountdownView: View {
@@ -547,9 +597,7 @@ private struct PhoneCountdownView: View {
 private struct PhoneWorkoutView: View {
     let session: MetronomeSession
     let workoutRuntime: V3WorkoutRuntime
-    let onFinished: () -> Void
-
-    @State private var showingEndConfirmation = false
+    let workoutCoordinator: SharedWorkoutSessionCoordinator
 
     private let workoutYellow = Color(red: 1, green: 0.82, blue: 0.2)
 
@@ -580,7 +628,8 @@ private struct PhoneWorkoutView: View {
                 }
             }
 
-            if let decision = session.completionDecision {
+            if let decision = session.completionDecision,
+               workoutCoordinator.shouldShowCompletionDecisionLocally {
                 completionDecisionView(decision)
             }
         }
@@ -589,7 +638,10 @@ private struct PhoneWorkoutView: View {
         .preferredColorScheme(.dark)
         .confirmationDialog(
             "结束本次运动？",
-            isPresented: $showingEndConfirmation,
+            isPresented: Binding(
+                get: { workoutCoordinator.isEndConfirmationPresented },
+                set: { if !$0 { workoutCoordinator.cancelEnd() } }
+            ),
             titleVisibility: .visible
         ) {
             Button("结束并保存", role: .destructive, action: endWorkout)
@@ -598,7 +650,7 @@ private struct PhoneWorkoutView: View {
         .task(id: session.state) {
             guard session.state == .playing else { return }
             while !Task.isCancelled, session.state == .playing {
-                session.refreshExecutionProgress()
+                workoutCoordinator.refresh()
                 await workoutRuntime.refreshMetrics()
                 try? await Task.sleep(for: .seconds(1))
             }
@@ -745,7 +797,7 @@ private struct PhoneWorkoutView: View {
                 title: "结束",
                 systemName: "stop.fill",
                 identifier: "endButton",
-                action: { showingEndConfirmation = true }
+                action: { workoutCoordinator.requestEnd() }
             )
 
             Spacer()
@@ -795,33 +847,24 @@ private struct PhoneWorkoutView: View {
 
     private func setWorkoutBPM(_ value: Int) {
         let clamped = max(BPM.fixedCadenceMinimum, min(BPM.maximum, value))
-        session.setBPM(clamped)
+        guard let bpm = BPM(clamped) else { return }
+        workoutCoordinator.adjustPausedBPM(bpm)
     }
 
     private func togglePlayback() {
-        do {
-            if session.state == .playing {
-                try session.pause()
-            } else {
-                try session.resume()
-            }
-        } catch {}
+        if session.state == .playing {
+            workoutCoordinator.pause()
+        } else {
+            workoutCoordinator.resume()
+        }
     }
 
     private func endWorkout() {
-        do {
-            try session.end()
-            onFinished()
-        } catch {}
+        _ = workoutCoordinator.confirmEnd()
     }
 
     private func resolveCompletion(_ action: WorkoutCompletionAction) {
-        do {
-            guard try session.resolveWorkoutCompletion(action) else { return }
-            if action == .finishAndSave {
-                onFinished()
-            }
-        } catch {}
+        workoutCoordinator.resolveCompletion(action)
     }
 
     private func completionDecisionTitle(

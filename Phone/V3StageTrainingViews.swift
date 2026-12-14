@@ -477,26 +477,24 @@ private struct V3StageTrainingStageRow: View {
 struct V3StageTrainingWorkoutView: View {
     let session: MetronomeSession
     let metricsPresentation: V3WorkoutMetricsPresentation
+    let workoutCoordinator: SharedWorkoutSessionCoordinator
     let refreshMetrics: @MainActor () async -> Void
     let onStartRequested: (() -> Void)?
-    let onExit: (() -> Void)?
-
-    @State private var showingEndConfirmation = false
 
     init(
         session: MetronomeSession,
         metricsPresentation: V3WorkoutMetricsPresentation = V3WorkoutMetricsPresentation(
             metrics: V3WorkoutMetrics()
         ),
+        workoutCoordinator: SharedWorkoutSessionCoordinator,
         refreshMetrics: @escaping @MainActor () async -> Void = {},
-        onStartRequested: (() -> Void)? = nil,
-        onExit: (() -> Void)? = nil
+        onStartRequested: (() -> Void)? = nil
     ) {
         self.session = session
         self.metricsPresentation = metricsPresentation
+        self.workoutCoordinator = workoutCoordinator
         self.refreshMetrics = refreshMetrics
         self.onStartRequested = onStartRequested
-        self.onExit = onExit
     }
 
     var body: some View {
@@ -521,7 +519,8 @@ struct V3StageTrainingWorkoutView: View {
 
                     if session.state == .idle {
                         startControl(adapt: adapt)
-                    } else if session.completionDecision != nil {
+                    } else if session.completionDecision != nil,
+                              workoutCoordinator.shouldShowCompletionDecisionLocally {
                         V3StageTrainingCompletionDecisionView(
                             continueWorkout: { resolve(.continueWorkout) },
                             finishAndSave: { resolve(.finishAndSave) }
@@ -539,14 +538,17 @@ struct V3StageTrainingWorkoutView: View {
         .task(id: session.state) {
             guard session.state == .playing else { return }
             while !Task.isCancelled, session.state == .playing {
-                session.refreshExecutionProgress()
+                workoutCoordinator.refresh()
                 await refreshMetrics()
                 try? await Task.sleep(for: .seconds(1))
             }
         }
         .confirmationDialog(
             "结束本次运动？",
-            isPresented: $showingEndConfirmation,
+            isPresented: Binding(
+                get: { workoutCoordinator.isEndConfirmationPresented },
+                set: { if !$0 { workoutCoordinator.cancelEnd() } }
+            ),
             titleVisibility: .visible
         ) {
             Button("结束并保存", role: .destructive, action: endWorkout)
@@ -612,7 +614,7 @@ struct V3StageTrainingWorkoutView: View {
                         label: "减少 spm",
                         identifier: "stageTrainingBPMDecreaseButton",
                         adapt: adapt,
-                        action: { session.setBPM(session.bpm.value - 1) }
+                        action: { setWorkoutBPM(session.bpm.value - 1) }
                     )
 
                     cadenceButton(
@@ -620,7 +622,7 @@ struct V3StageTrainingWorkoutView: View {
                         label: "增加 spm",
                         identifier: "stageTrainingBPMIncreaseButton",
                         adapt: adapt,
-                        action: { session.setBPM(session.bpm.value + 1) }
+                        action: { setWorkoutBPM(session.bpm.value + 1) }
                     )
                 }
             }
@@ -644,7 +646,7 @@ struct V3StageTrainingWorkoutView: View {
                 background: Theme.secondaryButton,
                 foreground: Theme.onSecondaryButton,
                 adapt: adapt,
-                action: { showingEndConfirmation = true }
+                action: workoutCoordinator.requestEnd
             )
         }
     }
@@ -690,24 +692,24 @@ struct V3StageTrainingWorkoutView: View {
 
     private func togglePlayback() {
         if session.state == .playing {
-            try? session.pause()
+            workoutCoordinator.pause()
         } else {
-            try? session.resume()
+            workoutCoordinator.resume()
         }
     }
 
     private func endWorkout() {
-        try? session.end()
-        if session.state == .idle {
-            onExit?()
-        }
+        _ = workoutCoordinator.confirmEnd()
     }
 
     private func resolve(_ action: WorkoutCompletionAction) {
-        guard (try? session.resolveWorkoutCompletion(action)) == true else { return }
-        if action == .finishAndSave {
-            onExit?()
-        }
+        workoutCoordinator.resolveCompletion(action)
+    }
+
+    private func setWorkoutBPM(_ value: Int) {
+        let clamped = max(BPM.fixedCadenceMinimum, min(BPM.maximum, value))
+        guard let bpm = BPM(clamped) else { return }
+        workoutCoordinator.adjustPausedBPM(bpm)
     }
 
     private func formattedDuration(_ duration: TimeInterval) -> String {

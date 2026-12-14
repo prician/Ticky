@@ -21,6 +21,19 @@ public final class WatchConnectivityWorkoutSyncTransport: NSObject,
         self.session = session
     }
 
+    public var isCounterpartAvailable: Bool {
+        guard WCSession.isSupported(),
+              session.activationState == .activated,
+              session.isReachable else {
+            return false
+        }
+        #if os(iOS)
+        return session.isPaired && session.isWatchAppInstalled
+        #else
+        return session.isCompanionAppInstalled
+        #endif
+    }
+
     public func attach(to core: SharedWorkoutSyncCore) {
         self.core = core
     }

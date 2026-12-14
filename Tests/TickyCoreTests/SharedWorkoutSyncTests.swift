@@ -298,6 +298,8 @@ private final class InMemoryWorkoutTransport: SharedWorkoutSyncTransport {
     var isAvailable = true
     private(set) var sentStates: [SharedWorkoutExecutionState] = []
 
+    var isCounterpartAvailable: Bool { peer != nil }
+
     func send(_ state: SharedWorkoutExecutionState) throws {
         guard isAvailable else { throw TransportError.unavailable }
         sentStates.append(state)

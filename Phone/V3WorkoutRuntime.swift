@@ -76,10 +76,10 @@ final class V3WorkoutRuntime {
 
     func handleSessionRecordCreated(
         _ legacyRecord: SessionRecord,
-        session: MetronomeSession
+        session: MetronomeSession,
+        sharedState: SharedWorkoutExecutionState? = nil
     ) {
         guard let snapshot = session.executionSnapshot,
-              let startedAt = activeWorkoutStartedAt,
               let record = WorkoutRecord(
                   id: legacyRecord.id,
                   snapshot: snapshot,
@@ -94,16 +94,60 @@ final class V3WorkoutRuntime {
             return
         }
 
+        persist(
+            record,
+            startedAt: activeWorkoutStartedAt
+                ?? sharedState?.startsAt
+                ?? sharedState?.countdownDeadline
+                ?? legacyRecord.date.addingTimeInterval(-legacyRecord.durationSeconds),
+            writerMark: sharedState?.session.healthKitWriterMark
+                ?? .initiatingDevice(sourceID: deviceID)
+        )
+    }
+
+    func handleRemoteRecord(
+        _ legacyRecord: SessionRecord,
+        state: SharedWorkoutExecutionState
+    ) {
+        guard let record = WorkoutRecord(
+            id: legacyRecord.id,
+            snapshot: state.executionSnapshot,
+            date: legacyRecord.date,
+            durationSeconds: legacyRecord.durationSeconds
+        ) else {
+            return
+        }
+        persist(
+            record,
+            startedAt: state.startsAt
+                ?? state.countdownDeadline,
+            writerMark: state.session.healthKitWriterMark
+        )
+    }
+
+    private func persist(
+        _ record: WorkoutRecord,
+        startedAt: Date,
+        writerMark: V3HealthKitWriterMark
+    ) {
+        guard !records.contains(where: { $0.id == record.id }) else { return }
+
         records = WorkoutRecordRetention.keepingLatest(records + [record])
         recordStorage.saveWorkoutRecords(records)
+
+        guard writerMark.shouldWrite(from: deviceID) else {
+            activeWorkoutStartedAt = nil
+            metrics = V3WorkoutMetrics()
+            return
+        }
 
         let writeback = V3WorkoutHealthWriteback(
             id: record.id,
             startedAt: startedAt,
-            endedAt: legacyRecord.date,
+            endedAt: record.date,
             durationSeconds: record.durationSeconds,
             metrics: metrics,
-            writerMark: .initiatingDevice(sourceID: deviceID)
+            writerMark: writerMark
         )
         activeWorkoutStartedAt = nil
 

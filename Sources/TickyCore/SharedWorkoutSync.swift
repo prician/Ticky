@@ -70,6 +70,7 @@ public struct SharedWorkoutExecutionState: Codable, Equatable, Sendable {
     public var currentStageIndex: Int?
     public var playingStartedAt: Date?
     public var endRequestedBy: SharedWorkoutDeviceIdentity?
+    public var phaseBeforeEndRequest: SharedWorkoutExecutionPhase?
     public var endedAt: Date?
     public var revision: Int
     public var sourceDevice: SharedWorkoutDeviceIdentity
@@ -87,6 +88,7 @@ public struct SharedWorkoutExecutionState: Codable, Equatable, Sendable {
         currentStageIndex: Int? = nil,
         playingStartedAt: Date? = nil,
         endRequestedBy: SharedWorkoutDeviceIdentity? = nil,
+        phaseBeforeEndRequest: SharedWorkoutExecutionPhase? = nil,
         endedAt: Date? = nil,
         revision: Int,
         sourceDevice: SharedWorkoutDeviceIdentity,
@@ -103,6 +105,7 @@ public struct SharedWorkoutExecutionState: Codable, Equatable, Sendable {
         self.currentStageIndex = currentStageIndex
         self.playingStartedAt = playingStartedAt
         self.endRequestedBy = endRequestedBy
+        self.phaseBeforeEndRequest = phaseBeforeEndRequest
         self.endedAt = endedAt
         self.revision = revision
         self.sourceDevice = sourceDevice
@@ -171,6 +174,11 @@ public enum SharedWorkoutSyncEvent: Equatable, Sendable {
 @MainActor
 public protocol SharedWorkoutSyncTransport: AnyObject {
     func send(_ state: SharedWorkoutExecutionState) throws
+    var isCounterpartAvailable: Bool { get }
+}
+
+public extension SharedWorkoutSyncTransport {
+    var isCounterpartAvailable: Bool { false }
 }
 
 public struct SharedWorkoutSyncPayload: Equatable, Sendable {
@@ -231,7 +239,12 @@ public final class SharedWorkoutSyncCore {
     public private(set) var state: SharedWorkoutExecutionState?
     public private(set) var latestRemoteState: SharedWorkoutExecutionState?
     public private(set) var isTransportAvailable = true
+    public var isCounterpartAvailable: Bool { transport.isCounterpartAvailable }
     public var onEvent: ((SharedWorkoutSyncEvent) -> Void)?
+
+    public func currentElapsed(at date: Date? = nil) -> TimeInterval? {
+        state?.elapsed(at: date ?? clock.now())
+    }
 
     private let localDevice: SharedWorkoutDeviceIdentity
     private let clock: any MetronomeSessionClock
@@ -352,10 +365,33 @@ public final class SharedWorkoutSyncCore {
             current.elapsedSeconds = current.elapsed(at: now)
             current.playingStartedAt = nil
         }
+        current.phaseBeforeEndRequest = current.phase
         current.phase = .ending
         current.endRequestedBy = localDevice
         stamp(&current, at: now)
         commit(current, event: .endRequested(by: localDevice))
+    }
+
+    public func cancelEnd() {
+        guard var current = state,
+              current.phase == .ending,
+              current.endRequestedBy == localDevice else {
+            return
+        }
+        let now = clock.now()
+        let restoredPhase: SharedWorkoutExecutionPhase = current.phaseBeforeEndRequest == .playing
+            ? .playing
+            : .paused
+        current.phase = restoredPhase
+        current.endRequestedBy = nil
+        current.phaseBeforeEndRequest = nil
+        current.playingStartedAt = restoredPhase == .playing ? now : nil
+        stamp(&current, at: now)
+        if restoredPhase == .playing {
+            commit(current, event: .resumed)
+        } else {
+            commit(current, event: .paused(elapsedSeconds: current.elapsedSeconds))
+        }
     }
 
     @discardableResult
