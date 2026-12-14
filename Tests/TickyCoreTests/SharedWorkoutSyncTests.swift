@@ -159,7 +159,7 @@ final class SharedWorkoutSyncTests: XCTestCase {
         XCTAssertEqual(phoneEvents, [.adoptedWatchWorkout])
     }
 
-    func test同一运动只产生一条SessionRecord且Watch记录同步到iPhone() throws {
+    func test同一运动只产生一条WorkoutRecord且Watch记录同步到iPhone() throws {
         let phoneTransport = InMemoryWorkoutTransport()
         let watchTransport = InMemoryWorkoutTransport()
         let clock = MutableWorkoutSyncClock(date: date(300))
@@ -178,8 +178,8 @@ final class SharedWorkoutSyncTests: XCTestCase {
         phoneTransport.receiver = phone
         watchTransport.receiver = watch
 
-        var watchRecords: [SessionRecord] = []
-        var phoneRecords: [SessionRecord] = []
+        var watchRecords: [WorkoutRecord] = []
+        var phoneRecords: [WorkoutRecord] = []
         watch.onEvent = { event in
             if case .ended(let record) = event { watchRecords.append(record) }
         }
@@ -203,7 +203,9 @@ final class SharedWorkoutSyncTests: XCTestCase {
         XCTAssertEqual(phoneRecords.count, 1)
         XCTAssertEqual(phoneRecords[0].id, watchRecord.id)
         XCTAssertEqual(phoneRecords[0].durationSeconds, 30)
-        XCTAssertEqual(phoneRecords[0].snapshot, watchRecord.snapshot)
+        XCTAssertEqual(phoneRecords[0].kind, watchRecord.kind)
+        XCTAssertEqual(phoneRecords[0].bpm, watchRecord.bpm)
+        XCTAssertEqual(phoneRecords[0].stages, watchRecord.stages)
 
         phone.receiveRemoteState(try XCTUnwrap(watch.state))
         XCTAssertEqual(phoneRecords.count, 1, "重复接收结束状态不能重复生成记录")

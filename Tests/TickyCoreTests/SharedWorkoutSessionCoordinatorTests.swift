@@ -22,6 +22,8 @@ final class SharedWorkoutSessionCoordinatorTests: XCTestCase {
             session: session,
             localDevice: phoneIdentity
         )
+        var records: [WorkoutRecord] = []
+        session.onWorkoutRecordCreated = { records.append($0) }
 
         XCTAssertEqual(coordinator.beginIPhoneWorkout(using: snapshot), .started)
         let recordID = try XCTUnwrap(core.state?.session.recordID)
@@ -32,7 +34,7 @@ final class SharedWorkoutSessionCoordinatorTests: XCTestCase {
         coordinator.requestEnd()
         XCTAssertTrue(coordinator.confirmEnd())
 
-        let record = try XCTUnwrap(session.sessionRecords.first)
+        let record = try XCTUnwrap(records.first)
         XCTAssertEqual(record.id, recordID)
         XCTAssertEqual(record.durationSeconds, 10)
         XCTAssertEqual(session.state, .idle)
@@ -64,7 +66,7 @@ final class SharedWorkoutSessionCoordinatorTests: XCTestCase {
             localDevice: phoneIdentity
         )
 
-        var receivedRecords: [SessionRecord] = []
+        var receivedRecords: [WorkoutRecord] = []
         var receivedStates: [SharedWorkoutExecutionState] = []
         phoneCoordinator.onRemoteRecord = { record, state in
             receivedRecords.append(record)

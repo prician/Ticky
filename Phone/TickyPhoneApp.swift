@@ -4,15 +4,14 @@ import TickyCore
 import TickyPhoneAudio
 
 private let savedWorkoutToast = "运动已保存"
+private let v2WorkoutMigrationCompletedKey = "ticky.v2WorkoutMigration.completed"
 
 @main
 struct TickyPhoneApp: App {
     @Environment(\.scenePhase) private var scenePhase
     @State private var session: MetronomeSession
     @State private var workoutRuntime: V3WorkoutRuntime
-    @State private var syncCore: SharedConfigurationSyncCore
     @State private var workoutCoordinator: SharedWorkoutSessionCoordinator
-    private let syncTransport: WatchConnectivitySharedConfigurationTransport
     private let workoutSyncTransport: WatchConnectivityWorkoutSyncTransport
 
     init() {
@@ -22,29 +21,25 @@ struct TickyPhoneApp: App {
             defaults.removePersistentDomain(forName: Bundle.main.bundleIdentifier ?? "")
         }
         #endif
-        let storage = UserDefaultsBPMSyncStorage(defaults: defaults)
-
+        let storage = UserDefaultsBPMStorage(defaults: defaults)
         let session = MetronomeSession(
             audioPlaybackService: iPhoneAudioPlaybackService(),
-            rhythmStorage: storage,
-            bpmStorage: storage,
-            sessionRecordStorage: storage
+            bpmStorage: storage
         )
-        let transport = WatchConnectivitySharedConfigurationTransport()
-        let sourceID = UserDefaultsBPMSyncStorage.stableSourceID(defaults: defaults)
-        let syncCore = SharedConfigurationSyncCore(
-            sourceID: sourceID,
-            storage: storage,
-            transport: transport,
-            clock: SystemSharedConfigurationSyncClock(),
-            applyRemoteConfiguration: { [weak session] configuration in
-                session?.applySharedConfiguration(configuration)
-            }
-        )
+        let migratedLegacyConfiguration: RestorableWorkoutConfiguration?
+        if defaults.bool(forKey: v2WorkoutMigrationCompletedKey) {
+            migratedLegacyConfiguration = nil
+        } else {
+            migratedLegacyConfiguration = V2WorkoutMigration.configuration(in: defaults)
+            defaults.set(true, forKey: v2WorkoutMigrationCompletedKey)
+        }
+        if let migratedLegacyConfiguration {
+            _ = migratedLegacyConfiguration.restore(into: session)
+        }
+        let sourceID = UserDefaultsBPMStorage.stableSourceID(defaults: defaults)
         let workoutRuntime = V3WorkoutRuntime(
             defaults: defaults,
-            deviceID: sourceID,
-            legacyRecords: session.sessionRecords
+            deviceID: sourceID
         )
         let workoutSyncTransport = WatchConnectivityWorkoutSyncTransport()
         let localDevice = SharedWorkoutDeviceIdentity(role: .iPhone, sourceID: sourceID)
@@ -57,15 +52,9 @@ struct TickyPhoneApp: App {
             session: session,
             localDevice: localDevice
         )
-        session.onSharedConfigurationChange = { [weak syncCore] change in
-            syncCore?.localChange(change)
-        }
-        session.onSessionRecordCreated = { [weak session, weak syncCore, weak workoutRuntime, weak workoutCoordinator] record in
-            syncCore?.localChange(.saveSessionRecord(record))
-            guard let session, let workoutRuntime else { return }
-            workoutRuntime.handleSessionRecordCreated(
+        session.onWorkoutRecordCreated = { [weak workoutRuntime, weak workoutCoordinator] record in
+            workoutRuntime?.handleWorkoutRecordCreated(
                 record,
-                session: session,
                 sharedState: workoutCoordinator?.core.state
             )
         }
@@ -80,18 +69,11 @@ struct TickyPhoneApp: App {
         workoutCoordinator.onRemoteRecord = { [weak workoutRuntime] record, state in
             workoutRuntime?.handleRemoteRecord(record, state: state)
         }
-        transport.attach(to: syncCore)
         workoutSyncTransport.attach(to: workoutSyncCore)
-        for record in session.sessionRecords {
-            syncCore.localChange(.saveSessionRecord(record))
-        }
-        session.applySharedConfiguration(syncCore.configuration)
 
         _session = State(initialValue: session)
         _workoutRuntime = State(initialValue: workoutRuntime)
-        _syncCore = State(initialValue: syncCore)
         _workoutCoordinator = State(initialValue: workoutCoordinator)
-        syncTransport = transport
         self.workoutSyncTransport = workoutSyncTransport
     }
 
@@ -103,12 +85,10 @@ struct TickyPhoneApp: App {
                 workoutCoordinator: workoutCoordinator
             )
                 .task {
-                    syncTransport.activate()
                     workoutSyncTransport.activate()
                 }
                 .onChange(of: scenePhase) { _, phase in
                     guard phase == .active else { return }
-                    syncTransport.activate()
                     workoutSyncTransport.activate()
                 }
         }
@@ -124,8 +104,26 @@ private struct PhoneTabShell: View {
     let session: MetronomeSession
     let workoutRuntime: V3WorkoutRuntime
     let workoutCoordinator: SharedWorkoutSessionCoordinator
-    @State private var stageTrainingConfiguration = V3StageTrainingConfiguration()
+    @State private var stageTrainingConfiguration: V3StageTrainingConfiguration
     @State private var selectedTab = PhoneTab.home
+
+    init(
+        session: MetronomeSession,
+        workoutRuntime: V3WorkoutRuntime,
+        workoutCoordinator: SharedWorkoutSessionCoordinator
+    ) {
+        self.session = session
+        self.workoutRuntime = workoutRuntime
+        self.workoutCoordinator = workoutCoordinator
+        _stageTrainingConfiguration = State(
+            initialValue: V3StageTrainingConfiguration(
+                isEnabled: session.workoutMode == .stageTraining,
+                stages: session.stageTrainingStages.map {
+                    V3StageTrainingStage(minutes: $0.minutes, bpm: $0.bpm)
+                }
+            )
+        )
+    }
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -961,86 +959,5 @@ private struct PhoneSessionTimerSelectionView: View {
         case .minutes(let minutes):
             "sessionTimerOption\(minutes)"
         }
-    }
-}
-
-private struct PhoneRecordsView: View {
-    let session: MetronomeSession
-
-    var body: some View {
-        NavigationStack {
-            ZStack {
-                Color.white.ignoresSafeArea()
-
-                if session.sessionRecords.isEmpty {
-                    Text("还没有运动记录")
-                        .font(.system(size: 15, weight: .medium, design: .rounded))
-                        .foregroundStyle(Theme.phoneText.opacity(0.55))
-                        .accessibilityIdentifier("emptyRecords")
-                } else {
-                    ScrollView {
-                        LazyVStack(spacing: 14) {
-                            ForEach(session.sessionRecords) { record in
-                                recordCard(record)
-                            }
-                        }
-                        .padding(.horizontal, 20)
-                        .padding(.vertical, 18)
-                    }
-                }
-            }
-            .navigationTitle("运动记录")
-        }
-    }
-
-    private func recordCard(_ record: SessionRecord) -> some View {
-        HStack(spacing: 14) {
-            RoundedRectangle(cornerRadius: 2)
-                .fill(Theme.accent)
-                .frame(width: 5)
-
-            VStack(alignment: .leading, spacing: 7) {
-                Text(recordTitle(record))
-                    .font(.system(size: 17, weight: .semibold, design: .rounded))
-                    .foregroundStyle(Theme.phoneText)
-                    .accessibilityIdentifier("recordTitle")
-
-                Text(record.date.formatted(.dateTime.year().month().day().hour().minute()))
-                    .font(.system(size: 12, weight: .medium, design: .rounded))
-                    .foregroundStyle(Theme.phoneText.opacity(0.5))
-
-                HStack(spacing: 12) {
-                    Label(formattedDuration(record.durationSeconds), systemImage: "timer")
-                    Label("--", systemImage: "location.fill")
-                    Label("--", systemImage: "flame.fill")
-                }
-                .font(.system(size: 12, weight: .medium, design: .rounded))
-                .foregroundStyle(Theme.phoneText.opacity(0.62))
-            }
-
-            Spacer(minLength: 0)
-        }
-        .padding(16)
-        .background(Color.white, in: RoundedRectangle(cornerRadius: 16))
-        .overlay {
-            RoundedRectangle(cornerRadius: 16)
-                .stroke(Color.black.opacity(0.07), lineWidth: 1)
-        }
-        .shadow(color: Color.black.opacity(0.05), radius: 8, y: 3)
-    }
-
-    private func recordTitle(_ record: SessionRecord) -> String {
-        if record.snapshot.rhythm.isSingleStage {
-            let bpm = record.snapshot.rhythm.singleStageBPM?.value
-                ?? record.snapshot.rhythm.stages.first?.bpm.value
-                ?? BPM.defaultValue.value
-            return "单段 · \(bpm) spm"
-        }
-        return "阶段训练 · \(record.snapshot.rhythm.stages.count) 段"
-    }
-
-    private func formattedDuration(_ duration: TimeInterval) -> String {
-        let totalSeconds = max(0, Int(duration.rounded(.down)))
-        return String(format: "%02d:%02d", totalSeconds / 60, totalSeconds % 60)
     }
 }

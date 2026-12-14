@@ -24,8 +24,7 @@ final class V3WorkoutRuntime {
 
     init(
         defaults: UserDefaults,
-        deviceID: String,
-        legacyRecords: [SessionRecord]
+        deviceID: String
     ) {
         let adapter = V3HealthKitWorkoutAdapter()
         self.healthAdapter = adapter
@@ -44,7 +43,7 @@ final class V3WorkoutRuntime {
         if !storedRecords.isEmpty {
             records = storedRecords
         } else {
-            let migrated = legacyRecords.compactMap { V2WorkoutMigration.record(from: $0) }
+            let migrated = V2WorkoutMigration.records(in: defaults)
             records = WorkoutRecordRetention.keepingLatest(migrated)
             recordStorage.saveWorkoutRecords(records)
         }
@@ -74,49 +73,25 @@ final class V3WorkoutRuntime {
         metrics = await healthAdapter.currentMetrics()
     }
 
-    func handleSessionRecordCreated(
-        _ legacyRecord: SessionRecord,
-        session: MetronomeSession,
+    func handleWorkoutRecordCreated(
+        _ record: WorkoutRecord,
         sharedState: SharedWorkoutExecutionState? = nil
     ) {
-        guard let snapshot = session.executionSnapshot,
-              let record = WorkoutRecord(
-                  id: legacyRecord.id,
-                  snapshot: snapshot,
-                  date: legacyRecord.date,
-                  durationSeconds: legacyRecord.durationSeconds,
-                  metrics: WorkoutRecordMetrics(
-                      distanceKilometers: metrics.distanceMeters.map { $0 / 1_000 },
-                      activeEnergyKilocalories: metrics.activeEnergyKilocalories,
-                      averagePaceSecondsPerKilometer: metrics.averagePaceSecondsPerKilometer
-                  )
-              ) else {
-            return
-        }
-
         persist(
             record,
             startedAt: activeWorkoutStartedAt
                 ?? sharedState?.startsAt
                 ?? sharedState?.countdownDeadline
-                ?? legacyRecord.date.addingTimeInterval(-legacyRecord.durationSeconds),
+                ?? record.date.addingTimeInterval(-record.durationSeconds),
             writerMark: sharedState?.session.healthKitWriterMark
                 ?? .initiatingDevice(sourceID: deviceID)
         )
     }
 
     func handleRemoteRecord(
-        _ legacyRecord: SessionRecord,
+        _ record: WorkoutRecord,
         state: SharedWorkoutExecutionState
     ) {
-        guard let record = WorkoutRecord(
-            id: legacyRecord.id,
-            snapshot: state.executionSnapshot,
-            date: legacyRecord.date,
-            durationSeconds: legacyRecord.durationSeconds
-        ) else {
-            return
-        }
         persist(
             record,
             startedAt: state.startsAt

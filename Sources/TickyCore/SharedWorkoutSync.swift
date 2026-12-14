@@ -166,7 +166,7 @@ public enum SharedWorkoutSyncEvent: Equatable, Sendable {
     case pauseBPMChanged(BPM)
     case stageChanged(index: Int, bpm: BPM)
     case endRequested(by: SharedWorkoutDeviceIdentity)
-    case ended(SessionRecord)
+    case ended(WorkoutRecord)
     case adoptedWatchWorkout
     case joinedIPhoneWorkout
 }
@@ -571,55 +571,14 @@ public final class SharedWorkoutSyncCore {
     private func makeRecord(
         for state: SharedWorkoutExecutionState,
         endedAt: Date
-    ) -> SessionRecord {
-        let rhythm = legacyRhythm(for: state)
-        return SessionRecord(
+    ) -> WorkoutRecord {
+        WorkoutRecord(
             id: state.session.recordID,
-            snapshot: RhythmSnapshot(
-                rhythm: rhythm,
-                capturedAt: state.executionSnapshot.capturedAt
-            ),
+            snapshot: state.executionSnapshot,
             date: endedAt,
             durationSeconds: state.elapsed(at: endedAt),
             isCompleted: true
-        )
-    }
-
-    private func legacyRhythm(for state: SharedWorkoutExecutionState) -> Rhythm {
-        let snapshot = state.executionSnapshot
-        switch snapshot.mode {
-        case .fixedCadence:
-            let name = "单段 · \(snapshot.initialBPM.value) spm"
-            let stage = RhythmStage(
-                id: state.session.id,
-                name: name,
-                durationSeconds: 60,
-                bpm: snapshot.initialBPM,
-                accentPattern: .heavyLight
-            )!
-            return Rhythm(
-                id: state.session.id,
-                name: name,
-                stages: [stage],
-                updatedAt: snapshot.capturedAt
-            )!
-        case .stageTraining:
-            let stages = snapshot.stages.enumerated().compactMap { index, stage in
-                RhythmStage(
-                    id: stage.id,
-                    name: "阶段 \(index + 1)",
-                    durationSeconds: stage.durationSeconds,
-                    bpm: stage.bpm,
-                    accentPattern: .heavyLight
-                )
-            }
-            return Rhythm.multiStage(
-                name: snapshot.recordTitle ?? "阶段步频训练",
-                stages: stages,
-                id: state.session.id,
-                updatedAt: snapshot.capturedAt
-            )!
-        }
+        )!
     }
 
     private static func isValidSnapshot(_ snapshot: WorkoutExecutionSnapshot) -> Bool {

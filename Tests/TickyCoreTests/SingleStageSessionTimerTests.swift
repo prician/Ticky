@@ -29,54 +29,65 @@ final class SingleStageSessionTimerTests: XCTestCase {
         XCTAssertNil(SingleStageSessionTimer(customMinutes: 181))
     }
 
-    func test单段会话计时到期只停止本机节拍并完成一条运动记录() throws {
-        let rhythm = try XCTUnwrap(Rhythm.singleStage(bpm: BPM(180)!))
-        let storage = SessionTimerStorageSpy(singleStageRhythm: rhythm)
+    func test单段计时到期进入完成决策并仅保存一条固定步频记录() throws {
+        let storage = SessionTimerStorageSpy()
         let audio = SessionTimerAudioSpy()
         let clock = SessionTimerClock(date: Date(timeIntervalSince1970: 1_000))
-        let session = makeSession(storage: storage, audio: audio, clock: clock)
+        let session = MetronomeSession(
+            audioPlaybackService: audio,
+            bpmStorage: storage,
+            clock: clock
+        )
+        var records: [WorkoutRecord] = []
         var expiryCount = 0
-        var sharedChanges: [SharedConfigurationLocalChange] = []
+        session.onWorkoutRecordCreated = { records.append($0) }
         session.onSingleStageTimerExpired = { expiryCount += 1 }
-        session.onSharedConfigurationChange = { sharedChanges.append($0) }
 
-        XCTAssertTrue(session.setSingleStageTimer(.minutes(1)))
+        XCTAssertTrue(session.configureFixedCadence(
+            bpm: BPM(180)!,
+            singleStageTimer: .minutes(1)
+        ))
         session.start()
         XCTAssertEqual(try XCTUnwrap(session.timerRemainingSeconds), 60, accuracy: 0.000_001)
 
         clock.advance(by: 60)
         session.refreshExecutionProgress()
 
+        XCTAssertEqual(session.state, .paused)
+        XCTAssertEqual(audio.pauseCount, 1)
+        XCTAssertEqual(records.count, 0)
+        XCTAssertEqual(session.completionDecision?.reason, .singleStageTimerCompleted)
+        XCTAssertEqual(expiryCount, 1)
+
+        XCTAssertTrue(try session.resolveWorkoutCompletion(.finishAndSave))
         XCTAssertEqual(session.state, .idle)
         XCTAssertEqual(audio.stopCount, 1)
-        XCTAssertEqual(session.sessionRecords.count, 1)
-        XCTAssertEqual(session.sessionRecords[0].durationSeconds, 60, accuracy: 0.000_001)
-        XCTAssertEqual(session.sessionRecords[0].snapshot.rhythm, rhythm)
-        XCTAssertEqual(expiryCount, 1)
-        XCTAssertTrue(sharedChanges.isEmpty)
-        XCTAssertEqual(session.currentRhythm, rhythm)
-        XCTAssertEqual(storage.loadedSavedRhythms, [rhythm])
-
-        session.refreshExecutionProgress()
-        XCTAssertEqual(expiryCount, 1)
+        XCTAssertEqual(records.count, 1)
+        XCTAssertEqual(records[0].kind, .fixedCadence)
+        XCTAssertEqual(records[0].bpm, BPM(180)!)
+        XCTAssertEqual(records[0].singleStageTimer, .minutes(1))
+        XCTAssertEqual(records[0].durationSeconds, 60, accuracy: 0.000_001)
     }
 
-    func test单段会话计时暂停冻结剩余继续后到期() throws {
-        let rhythm = try XCTUnwrap(Rhythm.singleStage(bpm: BPM(180)!))
-        let storage = SessionTimerStorageSpy(singleStageRhythm: rhythm)
+    func test单段计时暂停冻结剩余继续后到期() throws {
+        let storage = SessionTimerStorageSpy()
         let audio = SessionTimerAudioSpy()
         let clock = SessionTimerClock(date: Date(timeIntervalSince1970: 1_000))
-        let session = makeSession(storage: storage, audio: audio, clock: clock)
-        var expiryCount = 0
-        session.onSingleStageTimerExpired = { expiryCount += 1 }
-
-        XCTAssertTrue(session.setSingleStageTimer(.minutes(1)))
+        let session = MetronomeSession(
+            audioPlaybackService: audio,
+            bpmStorage: storage,
+            clock: clock
+        )
+        XCTAssertTrue(session.configureFixedCadence(
+            bpm: BPM(180)!,
+            singleStageTimer: .minutes(1)
+        ))
         session.start()
+
         clock.advance(by: 20)
-        session.refreshExecutionProgress()
+        try session.pause()
         XCTAssertEqual(try XCTUnwrap(session.timerRemainingSeconds), 40, accuracy: 0.000_001)
 
-        try session.pause()
         clock.advance(by: 100)
         XCTAssertEqual(try XCTUnwrap(session.timerRemainingSeconds), 40, accuracy: 0.000_001)
         XCTAssertEqual(session.state, .paused)
@@ -89,31 +100,32 @@ final class SingleStageSessionTimerTests: XCTestCase {
 
         clock.advance(by: 1)
         session.refreshExecutionProgress()
-        XCTAssertEqual(session.state, .idle)
-        XCTAssertEqual(session.timerRemainingSeconds, nil)
-        XCTAssertEqual(expiryCount, 1)
+        XCTAssertEqual(session.state, .paused)
+        XCTAssertEqual(try XCTUnwrap(session.timerRemainingSeconds), 0, accuracy: 0.000_001)
     }
 
-    func test单段会话计时到期不影响另一端本机节拍会话() throws {
-        let rhythm = try XCTUnwrap(Rhythm.singleStage(bpm: BPM(180)!))
-        let firstStorage = SessionTimerStorageSpy(singleStageRhythm: rhythm)
-        let secondStorage = SessionTimerStorageSpy(singleStageRhythm: rhythm)
+    func test单段计时到期不影响另一端本机节拍会话() throws {
+        let firstStorage = SessionTimerStorageSpy()
+        let secondStorage = SessionTimerStorageSpy()
         let firstAudio = SessionTimerAudioSpy()
         let secondAudio = SessionTimerAudioSpy()
         let firstClock = SessionTimerClock(date: Date(timeIntervalSince1970: 1_000))
         let secondClock = SessionTimerClock(date: Date(timeIntervalSince1970: 1_000))
-        let firstSession = makeSession(
-            storage: firstStorage,
-            audio: firstAudio,
+        let firstSession = MetronomeSession(
+            audioPlaybackService: firstAudio,
+            bpmStorage: firstStorage,
             clock: firstClock
         )
-        let secondSession = makeSession(
-            storage: secondStorage,
-            audio: secondAudio,
+        let secondSession = MetronomeSession(
+            audioPlaybackService: secondAudio,
+            bpmStorage: secondStorage,
             clock: secondClock
         )
 
-        XCTAssertTrue(firstSession.setSingleStageTimer(.minutes(1)))
+        XCTAssertTrue(firstSession.configureFixedCadence(
+            bpm: BPM(180)!,
+            singleStageTimer: .minutes(1)
+        ))
         firstSession.start()
         secondSession.start()
 
@@ -122,68 +134,22 @@ final class SingleStageSessionTimerTests: XCTestCase {
         firstSession.refreshExecutionProgress()
         secondSession.refreshExecutionProgress()
 
-        XCTAssertEqual(firstSession.state, .idle)
-        XCTAssertEqual(firstAudio.stopCount, 1)
+        XCTAssertEqual(firstSession.state, .paused)
+        XCTAssertEqual(firstAudio.pauseCount, 1)
         XCTAssertEqual(secondSession.state, .playing)
-        XCTAssertEqual(secondAudio.stopCount, 0)
+        XCTAssertEqual(secondAudio.pauseCount, 0)
         XCTAssertNil(secondSession.timerRemainingSeconds)
-    }
-
-    func test多段节奏不暴露总时长计时也不触发单段计时到期() throws {
-        let stages = [
-            try XCTUnwrap(RhythmStage(name: "热身", durationSeconds: 60, bpm: BPM(160)!)),
-            try XCTUnwrap(RhythmStage(name: "跑步", durationSeconds: 60, bpm: BPM(180)!)),
-        ]
-        let singleStage = try XCTUnwrap(Rhythm.singleStage(bpm: BPM(180)!))
-        let multiStage = try XCTUnwrap(Rhythm.multiStage(name: "两段跑", stages: stages))
-        let storage = SessionTimerStorageSpy(
-            singleStageRhythm: singleStage,
-            additionalRhythms: [multiStage]
-        )
-        let audio = SessionTimerAudioSpy()
-        let clock = SessionTimerClock(date: Date(timeIntervalSince1970: 1_000))
-        let session = makeSession(storage: storage, audio: audio, clock: clock)
-        var expiryCount = 0
-        session.onSingleStageTimerExpired = { expiryCount += 1 }
-
-        XCTAssertTrue(session.setSingleStageTimer(.minutes(1)))
-        XCTAssertEqual(session.selectRhythm(id: multiStage.id), .selected)
-        XCTAssertFalse(session.isSingleStageTimerAvailable)
-        XCTAssertNil(session.timerRemainingSeconds)
-        XCTAssertFalse(session.setSingleStageTimer(.minutes(5)))
-
-        session.start()
-        clock.advance(by: 60)
-        session.refreshExecutionProgress()
-
-        XCTAssertEqual(session.state, .playing)
-        XCTAssertEqual(audio.stopCount, 0)
-        XCTAssertNil(session.timerRemainingSeconds)
-        XCTAssertEqual(expiryCount, 0)
-    }
-
-    private func makeSession(
-        storage: SessionTimerStorageSpy,
-        audio: SessionTimerAudioSpy,
-        clock: SessionTimerClock
-    ) -> MetronomeSession {
-        MetronomeSession(
-            audioPlaybackService: audio,
-            rhythmStorage: storage,
-            bpmStorage: storage,
-            sessionRecordStorage: storage,
-            clock: clock
-        )
     }
 }
 
 private final class SessionTimerAudioSpy: AudioPlaybackService {
     var onAudioRouteFailure: (() -> Void)?
+    private(set) var pauseCount = 0
     private(set) var stopCount = 0
 
     func start(bpm: BPM) throws {}
     func changeBPM(to bpm: BPM) throws {}
-    func pause() throws {}
+    func pause() throws { pauseCount += 1 }
     func resume() throws {}
 
     func stop() throws {
@@ -191,43 +157,8 @@ private final class SessionTimerAudioSpy: AudioPlaybackService {
     }
 }
 
-private final class SessionTimerStorageSpy: RhythmStorage,
-    SessionRecordStorage,
-    BPMStorage {
-    private(set) var loadedSavedRhythms: [Rhythm]
-    private var currentRhythm: Rhythm?
-    private var records: [SessionRecord] = []
+private final class SessionTimerStorageSpy: BPMStorage {
     private var bpm: Int?
-
-    init(singleStageRhythm: Rhythm, additionalRhythms: [Rhythm] = []) {
-        loadedSavedRhythms = [singleStageRhythm] + additionalRhythms
-        currentRhythm = singleStageRhythm
-        bpm = singleStageRhythm.singleStageBPM?.value
-    }
-
-    func loadSavedRhythms() -> [Rhythm] {
-        loadedSavedRhythms
-    }
-
-    func saveSavedRhythms(_ rhythms: [Rhythm]) {
-        loadedSavedRhythms = rhythms
-    }
-
-    func loadCurrentRhythm() -> Rhythm? {
-        currentRhythm
-    }
-
-    func saveCurrentRhythm(_ rhythm: Rhythm) {
-        currentRhythm = rhythm
-    }
-
-    func loadSessionRecords() -> [SessionRecord] {
-        records
-    }
-
-    func saveSessionRecords(_ records: [SessionRecord]) {
-        self.records = records
-    }
 
     func loadBPM() -> Int? {
         bpm

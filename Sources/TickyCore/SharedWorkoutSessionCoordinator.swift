@@ -14,7 +14,7 @@ public final class SharedWorkoutSessionCoordinator {
         guard localDevice.role != .watch else { return true }
         return !hasCounterpartForActiveSession || !core.isCounterpartAvailable
     }
-    public var onRemoteRecord: ((SessionRecord, SharedWorkoutExecutionState) -> Void)?
+    public var onRemoteRecord: ((WorkoutRecord, SharedWorkoutExecutionState) -> Void)?
     public var onLocalWorkoutStarted: ((Date) -> Void)?
 
     private var startedSessionIDs: Set<UUID> = []

@@ -76,6 +76,8 @@ final class V3SessionCoreTests: XCTestCase {
         let clock = V3SessionClock(date: Date(timeIntervalSince1970: 1_000))
         let audio = V3SessionAudioSpy()
         let session = V3SessionAudioSpy.makeSession(audio: audio, clock: clock)
+        var records: [WorkoutRecord] = []
+        session.onWorkoutRecordCreated = { records.append($0) }
         let snapshot = WorkoutExecutionSnapshot(
             mode: .stageTraining,
             stages: [
@@ -101,13 +103,15 @@ final class V3SessionCoreTests: XCTestCase {
         XCTAssertEqual(audio.startedBPMs, [BPM(160)!])
         XCTAssertEqual(audio.changedBPMs, [BPM(180)!])
         XCTAssertEqual(audio.pauseCount, 1)
-        XCTAssertNil(session.sessionRecords.first)
+        XCTAssertTrue(records.isEmpty)
     }
 
     func test阶段顺序推进到最后一段后暂停并等待完成决策() throws {
         let clock = V3SessionClock(date: Date(timeIntervalSince1970: 1_000))
         let audio = V3SessionAudioSpy()
         let session = V3SessionAudioSpy.makeSession(audio: audio, clock: clock)
+        var records: [WorkoutRecord] = []
+        session.onWorkoutRecordCreated = { records.append($0) }
         let stages = [
             try XCTUnwrap(WorkoutStage(minutes: 1, bpm: BPM(160)!)),
             try XCTUnwrap(WorkoutStage(minutes: 1, bpm: BPM(180)!)),
@@ -125,7 +129,7 @@ final class V3SessionCoreTests: XCTestCase {
         session.refreshExecutionProgress()
         XCTAssertEqual(session.state, .paused)
         XCTAssertEqual(audio.pauseCount, 1)
-        XCTAssertEqual(session.sessionRecords.count, 0)
+        XCTAssertEqual(records.count, 0)
         XCTAssertEqual(
             session.completionDecision?.reason,
             .stageTrainingCompleted
@@ -137,7 +141,7 @@ final class V3SessionCoreTests: XCTestCase {
             try session.resolveWorkoutCompletion(.finishAndSave)
         )
         XCTAssertEqual(session.state, .idle)
-        XCTAssertEqual(session.sessionRecords.count, 1)
+        XCTAssertEqual(records.count, 1)
         XCTAssertEqual(session.completionDecision, nil)
         XCTAssertEqual(audio.stopCount, 1)
     }
@@ -146,6 +150,8 @@ final class V3SessionCoreTests: XCTestCase {
         let clock = V3SessionClock(date: Date(timeIntervalSince1970: 1_000))
         let audio = V3SessionAudioSpy()
         let session = V3SessionAudioSpy.makeSession(audio: audio, clock: clock)
+        var records: [WorkoutRecord] = []
+        session.onWorkoutRecordCreated = { records.append($0) }
         let stages = [
             try XCTUnwrap(WorkoutStage(minutes: 1, bpm: BPM(160)!)),
             try XCTUnwrap(WorkoutStage(minutes: 1, bpm: BPM(180)!)),
@@ -175,6 +181,8 @@ final class V3SessionCoreTests: XCTestCase {
         let clock = V3SessionClock(date: Date(timeIntervalSince1970: 1_000))
         let audio = V3SessionAudioSpy()
         let session = V3SessionAudioSpy.makeSession(audio: audio, clock: clock)
+        var records: [WorkoutRecord] = []
+        session.onWorkoutRecordCreated = { records.append($0) }
         XCTAssertTrue(session.configureFixedCadence(
             bpm: BPM(180)!,
             singleStageTimer: .minutes(1)
@@ -192,7 +200,7 @@ final class V3SessionCoreTests: XCTestCase {
 
         XCTAssertEqual(session.state, .paused)
         XCTAssertEqual(audio.pauseCount, 2)
-        XCTAssertEqual(session.sessionRecords.count, 0)
+        XCTAssertEqual(records.count, 0)
         XCTAssertEqual(session.completionDecision?.reason, .singleStageTimerCompleted)
 
         clock.advance(by: 20)
@@ -202,12 +210,12 @@ final class V3SessionCoreTests: XCTestCase {
         session.refreshExecutionProgress()
         XCTAssertEqual(session.state, .playing)
         XCTAssertEqual(session.timerRemainingSeconds, 0)
-        XCTAssertEqual(session.sessionRecords.count, 0)
+        XCTAssertEqual(records.count, 0)
 
         try session.end()
-        XCTAssertEqual(session.sessionRecords.count, 1)
+        XCTAssertEqual(records.count, 1)
         XCTAssertEqual(
-            session.sessionRecords[0].durationSeconds,
+            records[0].durationSeconds,
             80,
             accuracy: 0.000_001
         )

@@ -4,68 +4,55 @@ import TickyCore
 
 @MainActor
 final class WorkoutRecordMigrationTests: XCTestCase {
-    func test第十六条记录淘汰最旧本地记录并保持最近十五条() throws {
-        let suiteName = "WorkoutRecordMigrationTests.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
-        defer { defaults.removePersistentDomain(forName: suiteName) }
-        let storage = UserDefaultsSessionRecordStorage(defaults: defaults)
-        let records = (1...16).map { index in
-            try! makeLegacyRecord(
-                date: TimeInterval(index),
-                bpm: 180,
-                name: "旧节奏 \(index)"
-            )
-        }
-
-        storage.saveSessionRecords(records)
-        let retained = storage.loadSessionRecords()
-
-        XCTAssertEqual(retained.count, 15)
-        XCTAssertEqual(retained.first?.date, Date(timeIntervalSince1970: 16))
-        XCTAssertEqual(retained.last?.date, Date(timeIntervalSince1970: 2))
-        XCTAssertFalse(retained.contains { $0.date == Date(timeIntervalSince1970: 1) })
-    }
-
-    func test旧单段节奏迁移为固定步频保留合法计时并清除名称与重音() throws {
-        let rhythm = try XCTUnwrap(
-            Rhythm.singleStage(
-                bpm: BPM(60)!,
+    func test旧单段配置迁移为固定步频并只保留计时保持重合边界() throws {
+        let legacy = LegacyV2Envelope(
+            schemaVersion: 2,
+            currentConfiguration: singleStageConfiguration(
+                bpm: 60,
                 name: "晨间节奏",
-                accentPattern: .heavyLight
-            )
+                accent: "heavyLight"
+            ),
+            singleStageTimer: .minutes(15),
+            records: []
         )
+        let data = try JSONEncoder().encode(legacy)
 
-        let configuration = V2WorkoutMigration.migrate(
-            rhythm: rhythm,
-            singleStageTimer: .minutes(15)
-        )
+        let configuration = try XCTUnwrap(V2WorkoutMigration.configuration(from: data))
 
-        XCTAssertEqual(configuration?.mode, .fixedCadence)
-        XCTAssertEqual(configuration?.bpm, BPM(80)!)
-        XCTAssertEqual(configuration?.singleStageTimer, .minutes(15))
-        XCTAssertEqual(configuration?.stages, [])
+        XCTAssertEqual(configuration.mode, .fixedCadence)
+        XCTAssertEqual(configuration.bpm, BPM(80)!)
+        XCTAssertEqual(configuration.singleStageTimer, .minutes(15))
+        XCTAssertEqual(configuration.stages, [])
         XCTAssertFalse(String(describing: configuration).contains("晨间节奏"))
         XCTAssertFalse(String(describing: configuration).contains("heavyLight"))
     }
 
-    func test旧多段节奏仅迁移前五段且丢弃名称类型与重音() throws {
+    func test旧多段配置只迁移前五段且按分钟向上取整丢弃名称类型重音() throws {
         let stages = (1...6).map { index in
-            try! XCTUnwrap(
-                RhythmStage(
-                    name: "自定义 \(index)",
-                    durationSeconds: index * 75,
-                    bpm: BPM(150 + index)!,
-                    accentPattern: .heavyLight
-                )
+            LegacyV2Stage(
+                id: UUID(),
+                name: "自定义 \(index)",
+                durationSeconds: index * 75,
+                bpm: LegacyV2BPM(value: 150 + index),
+                accentPattern: index.isMultiple(of: 2) ? "heavyLight" : "none",
+                type: "run"
             )
         }
-        let rhythm = try XCTUnwrap(
-            Rhythm.multiStage(name: "旧多段名称", stages: stages)
+        let legacy = LegacyV2Envelope(
+            schemaVersion: 2,
+            currentConfiguration: LegacyV2Configuration(
+                id: UUID(),
+                name: "旧多段名称",
+                stages: stages,
+                updatedAt: Date(timeIntervalSince1970: 100),
+                deletedAt: nil
+            ),
+            singleStageTimer: .off,
+            records: []
         )
+        let data = try JSONEncoder().encode(legacy)
 
-        let configuration = try XCTUnwrap(
-            V2WorkoutMigration.migrate(rhythm: rhythm)
-        )
+        let configuration = try XCTUnwrap(V2WorkoutMigration.configuration(from: data))
 
         XCTAssertEqual(configuration.mode, .stageTraining)
         XCTAssertEqual(configuration.stages.count, 5)
@@ -73,55 +60,155 @@ final class WorkoutRecordMigrationTests: XCTestCase {
         XCTAssertEqual(configuration.stages.map(\.bpm.value), [151, 152, 153, 154, 155])
         XCTAssertFalse(String(describing: configuration).contains("自定义"))
         XCTAssertFalse(String(describing: configuration).contains("旧多段名称"))
+        XCTAssertFalse(String(describing: configuration).contains("heavyLight"))
     }
 
-    func test版本化decoder读取当前节奏且无版本旧数据仍可迁移记录() throws {
-        let rhythm = try XCTUnwrap(Rhythm.singleStage(bpm: BPM(176)!))
-        let legacyRecord = try makeLegacyRecord(
-            date: 100,
+    func test版本化共享数据与无版本旧记录均可迁移为v3记录() throws {
+        let configuration = singleStageConfiguration(
             bpm: 176,
-            name: "旧记录"
+            name: "旧记录",
+            accent: nil
         )
-        let envelope = LegacyEnvelope(
+        let record = LegacyV2Record(
+            id: UUID(),
+            snapshot: LegacyV2Snapshot(rhythm: configuration),
+            date: Date(timeIntervalSince1970: 100),
+            durationSeconds: 600,
+            isCompleted: true
+        )
+        let envelope = LegacyV2Envelope(
             schemaVersion: 2,
-            currentRhythm: rhythm,
+            currentSelection: LegacyV2Selection(rhythm: configuration),
             singleStageTimer: .minutes(10),
-            records: [legacyRecord]
+            records: [record]
         )
-        let data = try JSONEncoder().encode(envelope)
+        let versionedData = try JSONEncoder().encode(envelope)
 
-        let configuration = V2WorkoutMigration.configuration(from: data)
-        let records = V2WorkoutMigration.records(from: data)
+        let migratedConfiguration = try XCTUnwrap(
+            V2WorkoutMigration.configuration(from: versionedData)
+        )
+        let migratedRecords = V2WorkoutMigration.records(from: versionedData)
 
-        XCTAssertEqual(configuration?.bpm, BPM(176)!)
-        XCTAssertEqual(configuration?.singleStageTimer, .minutes(10))
-        XCTAssertEqual(records.count, 1)
-        XCTAssertEqual(records.first?.title, "单段 · 176 spm")
+        XCTAssertEqual(migratedConfiguration.bpm, BPM(176)!)
+        XCTAssertEqual(migratedConfiguration.singleStageTimer, .minutes(10))
+        XCTAssertEqual(migratedRecords.count, 1)
+        XCTAssertEqual(migratedRecords[0].title, "单段 · 176 spm")
+        XCTAssertEqual(migratedRecords[0].singleStageTimer, .minutes(10))
 
-        let unversionedData = try JSONEncoder().encode([legacyRecord])
+        let unversionedData = try JSONEncoder().encode([record])
         XCTAssertEqual(V2WorkoutMigration.records(from: unversionedData).count, 1)
     }
 
-    func test按此配置开始只恢复配置且运动音频不自动开始() throws {
+    func test旧共享配置包裹的配置与记录可从UserDefaults确定性读取() throws {
+        let suiteName = "WorkoutRecordMigrationTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let configuration = singleStageConfiguration(
+            bpm: 176,
+            name: "旧共享配置",
+            accent: nil
+        )
+        let record = LegacyV2Record(
+            id: UUID(),
+            snapshot: LegacyV2Snapshot(rhythm: configuration),
+            date: Date(timeIntervalSince1970: 100),
+            durationSeconds: 600,
+            isCompleted: true
+        )
+        let envelope = LegacyV2Envelope(
+            schemaVersion: 2,
+            currentSelection: LegacyV2Selection(rhythm: configuration),
+            singleStageTimer: .minutes(10),
+            records: [record]
+        )
+        defaults.set(
+            try JSONEncoder().encode(envelope),
+            forKey: "ticky.sharedConfiguration"
+        )
+
+        let migratedConfiguration = try XCTUnwrap(
+            V2WorkoutMigration.configuration(in: defaults)
+        )
+        let migratedRecords = V2WorkoutMigration.records(in: defaults)
+
+        XCTAssertEqual(migratedConfiguration.mode, .fixedCadence)
+        XCTAssertEqual(migratedConfiguration.bpm, BPM(176)!)
+        XCTAssertEqual(migratedConfiguration.singleStageTimer, .minutes(10))
+        XCTAssertEqual(migratedRecords.count, 1)
+        XCTAssertEqual(migratedRecords[0].title, "单段 · 176 spm")
+    }
+
+    func test旧保存节奏数组只迁移首个兼容配置() throws {
+        let first = LegacyV2Configuration(
+            id: UUID(),
+            name: "旧列表第一项",
+            stages: [
+                LegacyV2Stage(
+                    id: UUID(),
+                    name: "第一段",
+                    durationSeconds: 60,
+                    bpm: LegacyV2BPM(value: 184),
+                    accentPattern: nil,
+                    type: nil
+                ),
+            ],
+            updatedAt: Date(timeIntervalSince1970: 100),
+            deletedAt: nil
+        )
+        let data = try JSONEncoder().encode([first])
+
+        let configuration = try XCTUnwrap(V2WorkoutMigration.configuration(from: data))
+
+        XCTAssertEqual(configuration.mode, .fixedCadence)
+        XCTAssertEqual(configuration.bpm, BPM(184)!)
+    }
+
+    func test迁移记录保持最近十五条并淘汰最旧记录() throws {
+        let records = (1...16).map { index in
+            LegacyV2Record(
+                id: UUID(),
+                snapshot: LegacyV2Snapshot(
+                    rhythm: singleStageConfiguration(
+                        bpm: 180,
+                        name: "旧记录 \(index)",
+                        accent: nil
+                    )
+                ),
+                date: Date(timeIntervalSince1970: TimeInterval(index)),
+                durationSeconds: 600,
+                isCompleted: true
+            )
+        }
+        let data = try JSONEncoder().encode(records)
+
+        let retained = V2WorkoutMigration.records(from: data)
+
+        XCTAssertEqual(retained.count, 15)
+        XCTAssertEqual(retained.first?.date, Date(timeIntervalSince1970: 16))
+        XCTAssertEqual(retained.last?.date, Date(timeIntervalSince1970: 2))
+        XCTAssertFalse(retained.contains { $0.date == Date(timeIntervalSince1970: 1) })
+    }
+
+    func test恢复记录配置只回到待机且活动运动期间被阻断() throws {
         let audio = WorkoutRecordAudioSpy()
         let session = MetronomeSession(
             audioPlaybackService: audio,
             bpmStorage: WorkoutRecordStorageSpy(),
             clock: WorkoutRecordClock(date: Date(timeIntervalSince1970: 1_000))
         )
-        let source = try makeLegacyRecord(date: 100, bpm: 176, name: "旧记录")
-        let record = try XCTUnwrap(
-            V2WorkoutMigration.record(
-                from: source,
-                singleStageTimer: .minutes(10)
+        let legacyData = try JSONEncoder().encode(
+            LegacyV2Envelope(
+                schemaVersion: 2,
+                currentConfiguration: singleStageConfiguration(
+                    bpm: 176,
+                    name: "旧记录",
+                    accent: nil
+                ),
+                singleStageTimer: .minutes(10),
+                records: []
             )
         )
-        let configuration = try XCTUnwrap(
-            V2WorkoutMigration.migrate(
-                rhythm: source.snapshot.rhythm,
-                singleStageTimer: .minutes(10)
-            )
-        )
+        let configuration = try XCTUnwrap(V2WorkoutMigration.configuration(from: legacyData))
 
         XCTAssertEqual(configuration.restore(into: session), .restored)
         XCTAssertEqual(session.state, .idle)
@@ -129,77 +216,104 @@ final class WorkoutRecordMigrationTests: XCTestCase {
         XCTAssertEqual(session.bpm, BPM(176)!)
         XCTAssertEqual(session.singleStageTimer, .minutes(10))
         XCTAssertTrue(audio.startedBPMs.isEmpty)
-        XCTAssertEqual(record.restorableConfiguration, configuration)
 
-        let stages = [
-            try XCTUnwrap(WorkoutStage(minutes: 10, bpm: BPM(170)!)),
-            try XCTUnwrap(WorkoutStage(minutes: 30, bpm: BPM(180)!)),
-        ]
-        let stageConfiguration = try XCTUnwrap(
-            RestorableWorkoutConfiguration(mode: .stageTraining, stages: stages)
-        )
-        XCTAssertEqual(stageConfiguration.restore(into: session), .restored)
-        XCTAssertEqual(session.state, .idle)
-        XCTAssertEqual(session.workoutMode, .stageTraining)
-        XCTAssertEqual(session.stageTrainingStages, stages)
-        XCTAssertTrue(audio.startedBPMs.isEmpty)
-    }
-
-    func test活动运动期间恢复动作被阻断且提示文案精确() throws {
-        let audio = WorkoutRecordAudioSpy()
-        let session = MetronomeSession(
-            audioPlaybackService: audio,
-            bpmStorage: WorkoutRecordStorageSpy(),
-            clock: WorkoutRecordClock(date: Date(timeIntervalSince1970: 1_000))
-        )
         XCTAssertTrue(session.startWorkout())
-        let configuration = try XCTUnwrap(
-            RestorableWorkoutConfiguration(mode: .fixedCadence, bpm: BPM(190)!)
-        )
-
-        XCTAssertEqual(
-            configuration.restore(into: session),
-            .blockedByActiveWorkout
-        )
+        XCTAssertEqual(configuration.restore(into: session), .blockedByActiveWorkout)
         XCTAssertEqual(
             WorkoutRecordCopy.activeWorkoutBlocked,
             "请先结束当前运动后再切换配置"
         )
-        XCTAssertEqual(
-            WorkoutRecordCopy.fullHistoryHealthPrompt,
-            "完整记录在「健康」中查看"
-        )
     }
 
-    private func makeLegacyRecord(
-        date: TimeInterval,
+    private func singleStageConfiguration(
         bpm: Int,
-        name: String?
-    ) throws -> SessionRecord {
-        let rhythm = try XCTUnwrap(
-            Rhythm.singleStage(
-                bpm: BPM(bpm)!,
-                name: name,
-                updatedAt: Date(timeIntervalSince1970: date)
-            )
-        )
-        return SessionRecord(
-            snapshot: RhythmSnapshot(
-                rhythm: rhythm,
-                capturedAt: Date(timeIntervalSince1970: date)
-            ),
-            date: Date(timeIntervalSince1970: date),
-            durationSeconds: 600,
-            isCompleted: true
+        name: String?,
+        accent: String?
+    ) -> LegacyV2Configuration {
+        LegacyV2Configuration(
+            id: UUID(),
+            name: name,
+            stages: [
+                LegacyV2Stage(
+                    id: UUID(),
+                    name: name ?? "",
+                    durationSeconds: 60,
+                    bpm: LegacyV2BPM(value: bpm),
+                    accentPattern: accent,
+                    type: nil
+                ),
+            ],
+            updatedAt: Date(timeIntervalSince1970: 100),
+            deletedAt: nil
         )
     }
 }
 
-private struct LegacyEnvelope: Encodable {
-    let schemaVersion: Int
-    let currentRhythm: Rhythm
-    let singleStageTimer: SingleStageSessionTimer
-    let records: [SessionRecord]
+private struct LegacyV2Envelope: Encodable {
+    let schemaVersion: Int?
+    let currentConfiguration: LegacyV2Configuration?
+    let currentSelection: LegacyV2Selection?
+    let records: [LegacyV2Record]?
+    let singleStageTimer: SingleStageSessionTimer?
+
+    init(
+        schemaVersion: Int? = nil,
+        currentConfiguration: LegacyV2Configuration? = nil,
+        currentSelection: LegacyV2Selection? = nil,
+        singleStageTimer: SingleStageSessionTimer? = nil,
+        records: [LegacyV2Record]
+    ) {
+        self.schemaVersion = schemaVersion
+        self.currentConfiguration = currentConfiguration
+        self.currentSelection = currentSelection
+        self.singleStageTimer = singleStageTimer
+        self.records = records
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case schemaVersion
+        case currentConfiguration = "currentRhythm"
+        case currentSelection
+        case records = "sessionRecords"
+        case singleStageTimer
+    }
+}
+
+private struct LegacyV2Selection: Encodable {
+    let rhythm: LegacyV2Configuration
+}
+
+private struct LegacyV2Configuration: Encodable {
+    let id: UUID
+    let name: String?
+    let stages: [LegacyV2Stage]
+    let updatedAt: Date
+    let deletedAt: Date?
+}
+
+private struct LegacyV2Stage: Encodable {
+    let id: UUID
+    let name: String
+    let durationSeconds: Int
+    let bpm: LegacyV2BPM
+    let accentPattern: String?
+    let type: String?
+}
+
+private struct LegacyV2BPM: Encodable {
+    let value: Int
+}
+
+private struct LegacyV2Record: Encodable {
+    let id: UUID
+    let snapshot: LegacyV2Snapshot
+    let date: Date
+    let durationSeconds: TimeInterval
+    let isCompleted: Bool
+}
+
+private struct LegacyV2Snapshot: Encodable {
+    let rhythm: LegacyV2Configuration
 }
 
 private final class WorkoutRecordAudioSpy: AudioPlaybackService {

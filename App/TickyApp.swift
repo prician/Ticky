@@ -9,36 +9,20 @@ struct TickyApp: App {
     @Environment(\.scenePhase) private var scenePhase
     @State private var session: MetronomeSession
     @State private var workoutRuntime: V3WorkoutRuntime
-    @State private var syncCore: SharedConfigurationSyncCore
     @State private var workoutCoordinator: SharedWorkoutSessionCoordinator
-    private let syncTransport: WatchConnectivitySharedConfigurationTransport
     private let workoutSyncTransport: WatchConnectivityWorkoutSyncTransport
 
     init() {
         let defaults = UserDefaults.standard
-        let storage = UserDefaultsBPMSyncStorage(defaults: defaults)
-
+        let storage = UserDefaultsBPMStorage(defaults: defaults)
         let session = MetronomeSession(
             audioPlaybackService: WatchAudioPlaybackService(),
-            rhythmStorage: storage,
-            bpmStorage: storage,
-            sessionRecordStorage: storage
+            bpmStorage: storage
         )
-        let transport = WatchConnectivitySharedConfigurationTransport()
-        let sourceID = UserDefaultsBPMSyncStorage.stableSourceID(defaults: defaults)
-        let syncCore = SharedConfigurationSyncCore(
-            sourceID: sourceID,
-            storage: storage,
-            transport: transport,
-            clock: SystemSharedConfigurationSyncClock(),
-            applyRemoteConfiguration: { [weak session] configuration in
-                session?.applySharedConfiguration(configuration)
-            }
-        )
+        let sourceID = UserDefaultsBPMStorage.stableSourceID(defaults: defaults)
         let workoutRuntime = V3WorkoutRuntime(
             defaults: defaults,
-            deviceID: sourceID,
-            legacyRecords: session.sessionRecords
+            deviceID: sourceID
         )
         let workoutSyncTransport = WatchConnectivityWorkoutSyncTransport()
         let localDevice = SharedWorkoutDeviceIdentity(role: .watch, sourceID: sourceID)
@@ -51,19 +35,13 @@ struct TickyApp: App {
             session: session,
             localDevice: localDevice
         )
-        session.onSharedConfigurationChange = { [weak syncCore] change in
-            syncCore?.localChange(change)
-        }
-        session.onSessionRecordCreated = { [weak session, weak syncCore, weak workoutRuntime, weak workoutCoordinator] record in
-            syncCore?.localChange(.saveSessionRecord(record))
-            guard let session, let workoutRuntime else { return }
-            workoutRuntime.handleSessionRecordCreated(
+        session.onWorkoutRecordCreated = { [weak workoutRuntime, weak workoutCoordinator] record in
+            workoutRuntime?.handleWorkoutRecordCreated(
                 record,
-                session: session,
                 sharedState: workoutCoordinator?.core.state
             )
         }
-        session.onStageTransition = { _ in
+        session.onStageTransition = {
             WKInterfaceDevice.current().play(.directionUp)
         }
         session.onWorkoutCompletionDecision = { [weak workoutCoordinator] _ in
@@ -78,18 +56,11 @@ struct TickyApp: App {
         workoutCoordinator.onRemoteRecord = { [weak workoutRuntime] record, state in
             workoutRuntime?.handleRemoteRecord(record, state: state)
         }
-        transport.attach(to: syncCore)
         workoutSyncTransport.attach(to: workoutSyncCore)
-        for record in session.sessionRecords {
-            syncCore.localChange(.saveSessionRecord(record))
-        }
-        session.applySharedConfiguration(syncCore.configuration)
 
         _session = State(initialValue: session)
         _workoutRuntime = State(initialValue: workoutRuntime)
-        _syncCore = State(initialValue: syncCore)
         _workoutCoordinator = State(initialValue: workoutCoordinator)
-        syncTransport = transport
         self.workoutSyncTransport = workoutSyncTransport
     }
 
@@ -101,12 +72,10 @@ struct TickyApp: App {
                 workoutCoordinator: workoutCoordinator
             )
                 .task {
-                    syncTransport.activate()
                     workoutSyncTransport.activate()
                 }
                 .onChange(of: scenePhase) { _, phase in
                     guard phase == .active else { return }
-                    syncTransport.activate()
                     workoutSyncTransport.activate()
                 }
         }

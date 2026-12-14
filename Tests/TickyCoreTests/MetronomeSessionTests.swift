@@ -133,7 +133,7 @@ final class MetronomeSessionTests: XCTestCase {
         XCTAssertEqual(storage.savedBPMs.map(\.value), [181])
     }
 
-    func test播放和暂停时DigitalCrown输入不改变节拍会话BPM() throws {
+    func test播放中DigitalCrown输入不改变且暂停后调速可用() throws {
         let audio = AudioPlaybackServiceSpy()
         let storage = BPMStorageSpy()
         let session = MetronomeSession(
@@ -141,8 +141,6 @@ final class MetronomeSessionTests: XCTestCase {
             bpmStorage: storage
         )
         session.setBPM(190)
-        var localChanges: [SharedConfigurationLocalChange] = []
-        session.onSharedConfigurationChange = { localChanges.append($0) }
 
         session.start()
         session.setBPMFromDigitalCrown(200)
@@ -153,13 +151,12 @@ final class MetronomeSessionTests: XCTestCase {
         try session.pause()
         session.setBPMFromDigitalCrown(210)
 
-        XCTAssertEqual(session.bpm, BPM(190)!)
-        XCTAssertEqual(audio.changedBPMs, [])
-        XCTAssertEqual(storage.loadBPM(), 190)
-        XCTAssertTrue(localChanges.isEmpty)
+        XCTAssertEqual(session.bpm, BPM(210)!)
+        XCTAssertEqual(audio.changedBPMs, [BPM(210)!])
+        XCTAssertEqual(storage.loadBPM(), 210)
     }
 
-    func test播放中调节BPM只影响当前会话且不保存节奏() throws {
+    func test播放中调节BPM被拒绝且不持久化() throws {
         let audio = AudioPlaybackServiceSpy()
         let storage = BPMStorageSpy()
         let session = MetronomeSession(
@@ -167,21 +164,16 @@ final class MetronomeSessionTests: XCTestCase {
             bpmStorage: storage
         )
         session.setBPM(190)
-        let savedRhythm = session.currentRhythm
-        var localChanges: [SharedConfigurationLocalChange] = []
-        session.onSharedConfigurationChange = { localChanges.append($0) }
 
         session.start()
         session.setBPM(200)
 
-        XCTAssertEqual(session.bpm, BPM(200)!)
-        XCTAssertEqual(audio.changedBPMs, [BPM(200)!])
-        XCTAssertEqual(session.currentRhythm, savedRhythm)
+        XCTAssertEqual(session.bpm, BPM(190)!)
+        XCTAssertEqual(audio.changedBPMs, [])
         XCTAssertEqual(storage.loadBPM(), 190)
-        XCTAssertTrue(localChanges.isEmpty)
     }
 
-    func test暂停中调节BPM只影响当前会话且继续后保持() throws {
+    func test暂停中调节BPM生效且继续后保持() throws {
         let audio = AudioPlaybackServiceSpy()
         let storage = BPMStorageSpy()
         let session = MetronomeSession(
@@ -189,9 +181,6 @@ final class MetronomeSessionTests: XCTestCase {
             bpmStorage: storage
         )
         session.setBPM(190)
-        let savedRhythm = session.currentRhythm
-        var localChanges: [SharedConfigurationLocalChange] = []
-        session.onSharedConfigurationChange = { localChanges.append($0) }
 
         session.start()
         try session.pause()
@@ -199,15 +188,10 @@ final class MetronomeSessionTests: XCTestCase {
 
         XCTAssertEqual(session.bpm, BPM(210)!)
         XCTAssertEqual(audio.changedBPMs, [BPM(210)!])
-        XCTAssertEqual(session.currentRhythm, savedRhythm)
-        XCTAssertEqual(storage.loadBPM(), 190)
-        XCTAssertTrue(localChanges.isEmpty)
+        XCTAssertEqual(storage.loadBPM(), 210)
 
         try session.resume()
-
         XCTAssertEqual(session.bpm, BPM(210)!)
-        XCTAssertEqual(session.currentRhythm, savedRhythm)
-        XCTAssertTrue(localChanges.isEmpty)
     }
 
     func test音频启动成功后节拍会话进入播放且音频播放模块收到180BPM() {
@@ -599,118 +583,6 @@ final class MetronomeSessionTests: XCTestCase {
         }
     }
 
-    func test本地修改先持久化再通知共享配置同步核心() {
-        let audio = AudioPlaybackServiceSpy()
-        let storage = BPMStorageSpy()
-        let session = MetronomeSession(
-            audioPlaybackService: audio,
-            bpmStorage: storage
-        )
-        var changes: [SharedConfigurationLocalChange] = []
-        session.onSharedConfigurationChange = { change in
-            if case .saveCurrentRhythm(let rhythm) = change {
-                XCTAssertEqual(storage.loadBPM(), rhythm.singleStageBPM?.value)
-            }
-            changes.append(change)
-        }
-
-        session.setBPM(190)
-
-        XCTAssertEqual(changes.count, 1)
-        guard case .saveCurrentRhythm(let rhythm) = changes[0] else {
-            return XCTFail("应通知保存当前节奏")
-        }
-        XCTAssertEqual(rhythm.singleStageBPM, BPM(190)!)
-    }
-
-    func test待机时应用共享配置更新当前选择并持久化且不自动开始() throws {
-        let audio = AudioPlaybackServiceSpy()
-        let storage = BPMStorageSpy()
-        let session = MetronomeSession(
-            audioPlaybackService: audio,
-            bpmStorage: storage
-        )
-        let remoteRhythm = try XCTUnwrap(Rhythm.singleStage(
-            bpm: BPM(205)!,
-            name: "远端节奏",
-            updatedAt: Date(timeIntervalSince1970: 100)
-        ))
-        var localChanges: [SharedConfigurationLocalChange] = []
-        session.onSharedConfigurationChange = { localChanges.append($0) }
-
-        session.applySharedConfiguration(sharedConfiguration(for: remoteRhythm))
-
-        XCTAssertEqual(session.currentRhythm, remoteRhythm)
-        XCTAssertEqual(session.bpm, BPM(205)!)
-        XCTAssertEqual(storage.loadBPM(), 205)
-        XCTAssertEqual(session.state, .idle)
-        XCTAssertTrue(audio.startedBPMs.isEmpty)
-        XCTAssertTrue(localChanges.isEmpty, "远端应用不应被当作本机新修改回声发送")
-    }
-
-    func test播放中应用共享配置不动态变速且结束后应用最新选择() throws {
-        let audio = AudioPlaybackServiceSpy()
-        let storage = BPMStorageSpy()
-        let session = MetronomeSession(
-            audioPlaybackService: audio,
-            bpmStorage: storage
-        )
-        session.setBPM(190)
-        session.start()
-        let remoteRhythm = try XCTUnwrap(Rhythm.singleStage(
-            bpm: BPM(205)!,
-            name: "远端节奏",
-            updatedAt: Date(timeIntervalSince1970: 100)
-        ))
-
-        session.applySharedConfiguration(sharedConfiguration(for: remoteRhythm))
-
-        XCTAssertEqual(session.bpm.value, 190)
-        XCTAssertEqual(storage.loadBPM(), 190)
-        XCTAssertEqual(audio.startedBPMs.map(\.value), [190])
-        XCTAssertEqual(audio.commandLog, ["start:190"])
-
-        try session.end()
-
-        XCTAssertEqual(session.state, .idle)
-        XCTAssertEqual(session.bpm, BPM(205)!)
-        XCTAssertEqual(session.currentRhythm, remoteRhythm)
-
-        session.start()
-
-        XCTAssertEqual(audio.startedBPMs.map(\.value), [190, 205])
-    }
-
-    func test暂停中应用共享配置保持当前会话速度且结束后显示最新值() throws {
-        let audio = AudioPlaybackServiceSpy()
-        let storage = BPMStorageSpy()
-        let session = MetronomeSession(
-            audioPlaybackService: audio,
-            bpmStorage: storage
-        )
-        session.setBPM(190)
-        session.start()
-        try session.pause()
-        let remoteRhythm = try XCTUnwrap(Rhythm.singleStage(
-            bpm: BPM(205)!,
-            name: "远端节奏",
-            updatedAt: Date(timeIntervalSince1970: 100)
-        ))
-
-        session.applySharedConfiguration(sharedConfiguration(for: remoteRhythm))
-
-        XCTAssertEqual(session.state, .paused)
-        XCTAssertEqual(session.bpm.value, 190)
-        XCTAssertEqual(storage.loadBPM(), 190)
-        XCTAssertEqual(audio.startedBPMs.map(\.value), [190])
-
-        try session.end()
-
-        XCTAssertEqual(session.state, .idle)
-        XCTAssertEqual(session.bpm, BPM(205)!)
-        XCTAssertEqual(session.currentRhythm, remoteRhythm)
-    }
-
     func test完整控制链路只驱动一次开始暂停继续和结束() throws {
         let audio = AudioPlaybackServiceSpy()
         let storage = BPMStorageSpy()
@@ -733,16 +605,6 @@ final class MetronomeSessionTests: XCTestCase {
         ])
     }
 
-    private func sharedConfiguration(for rhythm: Rhythm) -> SharedConfiguration {
-        SharedConfiguration(
-            rhythms: [SharedRhythmDefinition(rhythm: rhythm, sourceID: "phone")],
-            currentSelection: SharedCurrentSelection(
-                rhythm: rhythm,
-                modifiedAt: rhythm.updatedAt,
-                sourceID: "phone"
-            )
-        )
-    }
 }
 
 private enum AudioPlaybackErrorStub: Error {
