@@ -37,14 +37,16 @@ public final class SharedWorkoutSessionCoordinator {
     public func beginIPhoneWorkout(
         using snapshot: WorkoutExecutionSnapshot
     ) -> SharedWorkoutBeginOutcome {
-        begin(core.beginIPhoneWorkout(using: snapshot))
+        discardStaleLocalWorkoutIfNeeded()
+        return begin(core.beginIPhoneWorkout(using: snapshot))
     }
 
     @discardableResult
     public func beginWatchWorkout(
         using snapshot: WorkoutExecutionSnapshot
     ) -> SharedWorkoutBeginOutcome {
-        begin(core.beginWatchWorkout(using: snapshot))
+        discardStaleLocalWorkoutIfNeeded()
+        return begin(core.beginWatchWorkout(using: snapshot))
     }
 
     @discardableResult
@@ -102,6 +104,19 @@ public final class SharedWorkoutSessionCoordinator {
     public func refresh() {
         core.refresh()
         session.refreshExecutionProgress()
+    }
+
+    private func discardStaleLocalWorkoutIfNeeded() {
+        guard session.state == .idle,
+              let state = core.state,
+              state.session.originatingDevice == localDevice,
+              state.phase != .countdown else {
+            return
+        }
+        core.discardLocalWorkout()
+        countdownDeadline = nil
+        isEndConfirmationPresented = false
+        hasCounterpartForActiveSession = false
     }
 
     private func begin(_ outcome: SharedWorkoutBeginOutcome) -> SharedWorkoutBeginOutcome {

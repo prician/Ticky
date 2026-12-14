@@ -26,43 +26,57 @@ struct V3RecentRecordsView: View {
 
     var body: some View {
         NavigationStack {
-            ZStack(alignment: .bottom) {
-                Color.white.ignoresSafeArea()
+            VStack(spacing: 0) {
+                HStack {
+                    Text("运动记录")
+                        .font(.system(size: 28, weight: .bold, design: .rounded))
+                        .foregroundStyle(Theme.phoneText)
 
-                if visibleRecords.isEmpty {
-                    Text("还没有运动记录")
-                        .font(.system(size: 15, weight: .medium, design: .rounded))
-                        .foregroundStyle(Theme.phoneText.opacity(0.55))
-                        .accessibilityIdentifier("emptyRecords")
-                } else {
-                    ScrollView {
-                        LazyVStack(spacing: 14) {
-                            ForEach(visibleRecords) { record in
-                                card(for: record)
-                            }
+                    Spacer()
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 8)
+                .padding(.bottom, 6)
 
-                            if visibleRecords.count >= WorkoutRecord.maximumRecentCount {
-                                healthPrompt
+                ZStack(alignment: .bottom) {
+                    Color.white.ignoresSafeArea()
+
+                    if visibleRecords.isEmpty {
+                        Text("还没有运动记录")
+                            .font(.system(size: 15, weight: .medium, design: .rounded))
+                            .foregroundStyle(Theme.phoneText.opacity(0.55))
+                            .accessibilityIdentifier("emptyRecords")
+                    } else {
+                        ScrollView {
+                            LazyVStack(spacing: 14) {
+                                ForEach(visibleRecords) { record in
+                                    card(for: record)
+                                }
+
+                                if visibleRecords.count >= WorkoutRecord.maximumRecentCount {
+                                    healthPrompt
+                                }
                             }
+                            .padding(.horizontal, 20)
+                            .padding(.vertical, 12)
+                            .padding(.bottom, restoreMessage == nil ? 0 : 64)
                         }
-                        .padding(.horizontal, 20)
-                        .padding(.vertical, 18)
-                        .padding(.bottom, restoreMessage == nil ? 0 : 64)
+                        .scrollIndicators(.hidden)
+                    }
+
+                    if let restoreMessage {
+                        Text(restoreMessage)
+                            .font(.system(size: 14, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 18)
+                            .padding(.vertical, 11)
+                            .background(Theme.secondaryButton, in: Capsule())
+                            .padding(.bottom, 18)
+                            .accessibilityIdentifier("recordRestoreBlockedMessage")
                     }
                 }
-
-                if let restoreMessage {
-                    Text(restoreMessage)
-                        .font(.system(size: 14, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 18)
-                        .padding(.vertical, 11)
-                        .background(Theme.secondaryButton, in: Capsule())
-                        .padding(.bottom, 18)
-                        .accessibilityIdentifier("recordRestoreBlockedMessage")
-                }
             }
-            .navigationTitle("运动记录")
+            .toolbar(.hidden, for: .navigationBar)
         }
     }
 

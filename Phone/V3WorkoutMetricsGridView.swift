@@ -18,29 +18,30 @@ struct V3WorkoutMetricsGridView: View {
     }
 
     private func metricCell(_ cell: V3WorkoutMetricCell) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: 5) {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(cell.value)
-                    .font(.system(size: 30, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white)
+                    .font(.system(size: 40, weight: .semibold, design: .rounded))
+                    .foregroundStyle(Theme.phoneText)
                     .monospacedDigit()
                     .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+                    .minimumScaleFactor(0.65)
 
                 Text(cell.unit)
-                    .font(.system(size: 13, weight: .medium, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.6))
+                    .font(.system(size: 16, weight: .medium, design: .rounded))
+                    .foregroundStyle(Theme.phoneText.opacity(0.55))
                     .lineLimit(1)
             }
 
-            HStack(spacing: 5) {
+            HStack(spacing: 6) {
                 if let systemImage = cell.systemImage {
                     Image(systemName: systemImage)
+                        .font(.system(size: 15, weight: .semibold))
                 }
                 Text(cell.name)
             }
-            .font(.system(size: 13, weight: .medium, design: .rounded))
-            .foregroundStyle(.white.opacity(0.6))
+            .font(.system(size: 16, weight: .medium, design: .rounded))
+            .foregroundStyle(Theme.phoneText.opacity(0.55))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)

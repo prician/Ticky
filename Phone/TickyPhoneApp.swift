@@ -106,6 +106,8 @@ private struct PhoneTabShell: View {
     let workoutCoordinator: SharedWorkoutSessionCoordinator
     @State private var stageTrainingConfiguration: V3StageTrainingConfiguration
     @State private var selectedTab = PhoneTab.home
+    @State private var configurationRestoreToast: String?
+    @State private var configurationRestoreToastToken = UUID()
 
     init(
         session: MetronomeSession,
@@ -150,7 +152,7 @@ private struct PhoneTabShell: View {
             }
             .tint(Theme.accent)
 
-            if let toastMessage = workoutRuntime.toastMessage {
+            if let toastMessage = workoutRuntime.toastMessage ?? configurationRestoreToast {
                 Text(toastMessage)
                     .font(.system(size: 14, weight: .semibold, design: .rounded))
                     .foregroundStyle(.white)
@@ -159,10 +161,15 @@ private struct PhoneTabShell: View {
                     .background(Color.black.opacity(0.88), in: Capsule())
                     .padding(.top, 8)
                     .transition(.opacity.combined(with: .move(edge: .top)))
-                    .accessibilityIdentifier("healthWritebackToast")
+                    .accessibilityIdentifier(
+                        workoutRuntime.toastMessage == nil
+                            ? "configurationRestoreToast"
+                            : "healthWritebackToast"
+                    )
             }
         }
         .animation(.easeInOut(duration: 0.2), value: workoutRuntime.toastMessage)
+        .animation(.easeInOut(duration: 0.2), value: configurationRestoreToast)
     }
 
     private func restore(_ record: WorkoutRecord) -> WorkoutConfigurationRestoreOutcome {
@@ -181,7 +188,19 @@ private struct PhoneTabShell: View {
             )
         }
         selectedTab = .home
+        showConfigurationRestoreToast()
         return outcome
+    }
+
+    private func showConfigurationRestoreToast() {
+        configurationRestoreToast = "配置切换成功"
+        let token = UUID()
+        configurationRestoreToastToken = token
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(2))
+            guard configurationRestoreToastToken == token else { return }
+            configurationRestoreToast = nil
+        }
     }
 }
 
@@ -195,6 +214,7 @@ private struct PhoneHomeView: View {
     @State private var showingStageTrainingSettings = false
     @State private var showingWorkoutFlow = false
     @State private var isCountingDown = false
+    @State private var isStartingWorkout = false
     @State private var toastMessage: String?
     @State private var toastToken = UUID()
 
@@ -259,7 +279,12 @@ private struct PhoneHomeView: View {
                         )
                     }
                 } else {
-                    Color.black.ignoresSafeArea()
+                    Color.white
+                        .ignoresSafeArea()
+                        .overlay {
+                            ProgressView()
+                                .tint(Theme.accent)
+                        }
                 }
             }
             .interactiveDismissDisabled()
@@ -272,15 +297,11 @@ private struct PhoneHomeView: View {
 
     private var standbyView: some View {
         ScrollView {
-            VStack(spacing: 20) {
+            VStack(spacing: 24) {
                 VStack(spacing: 4) {
                     Text(stageTrainingConfiguration.isEnabled ? "阶段步频训练" : "固定步频")
                         .font(.system(size: 14, weight: .semibold, design: .rounded))
                         .foregroundStyle(Theme.phoneText.opacity(0.56))
-
-                    Text(stageTrainingConfiguration.isEnabled ? "按阶段顺序完成训练" : "直接设置本次步频")
-                        .font(.system(size: 13, weight: .regular, design: .rounded))
-                        .foregroundStyle(Theme.phoneText.opacity(0.42))
                 }
                 .padding(.top, 10)
 
@@ -304,7 +325,9 @@ private struct PhoneHomeView: View {
                         Text(fixedBPM, format: .number)
                             .font(.system(size: 78, weight: .bold, design: .rounded))
                             .foregroundStyle(Theme.phoneText)
+                            .lineLimit(1)
                             .minimumScaleFactor(0.72)
+                            .fixedSize(horizontal: true, vertical: false)
                             .accessibilityIdentifier("bpmValue")
 
                         Text("spm")
@@ -325,12 +348,9 @@ private struct PhoneHomeView: View {
 
                 if !stageTrainingConfiguration.isEnabled {
                     Slider(
-                        value: Binding(
-                            get: { Double(fixedBPM) },
-                            set: { setFixedBPM(Int($0.rounded())) }
-                        ),
-                        in: Double(BPM.fixedCadenceMinimum)...Double(BPM.maximum),
-                        step: 1
+                        value: bpmSliderBinding,
+                        in: 0...1,
+                        step: 0.001
                     )
                     .tint(Theme.accent)
                     .accessibilityLabel("spm")
@@ -340,7 +360,9 @@ private struct PhoneHomeView: View {
                     timerSection
                 }
 
-                Button(action: startStandbyWorkout) {
+                Button {
+                    Task { await startStandbyWorkout() }
+                } label: {
                     Text("开始")
                         .font(.system(size: 19, weight: .semibold, design: .rounded))
                         .foregroundStyle(Theme.onAccent)
@@ -349,12 +371,13 @@ private struct PhoneHomeView: View {
                         .background(Theme.accent, in: Capsule())
                 }
                 .buttonStyle(.plain)
+                .disabled(isStartingWorkout)
                 .accessibilityIdentifier(
                     stageTrainingConfiguration.isEnabled
                         ? "stageTrainingStartButton"
                         : "startButton"
                 )
-                .padding(.top, 4)
+                .padding(.top, 12)
 
                 Spacer(minLength: 20)
             }
@@ -369,7 +392,7 @@ private struct PhoneHomeView: View {
                     Button(title) {
                         session.setSingleStageTimer(timer)
                     }
-                    .font(.system(size: 14, weight: .semibold, design: .rounded))
+                    .font(.system(size: 16, weight: .semibold, design: .rounded))
                     .foregroundStyle(
                         session.singleStageTimer == timer
                             ? Theme.onAccent
@@ -397,7 +420,7 @@ private struct PhoneHomeView: View {
                     Spacer()
                     Image(systemName: "chevron.right")
                 }
-                .font(.system(size: 15, weight: .semibold, design: .rounded))
+                .font(.system(size: 17, weight: .semibold, design: .rounded))
                 .foregroundStyle(Theme.phoneText)
                 .padding(.horizontal, 18)
                 .frame(height: 48)
@@ -442,8 +465,45 @@ private struct PhoneHomeView: View {
         session.setBPM(clamped)
     }
 
-    private func startStandbyWorkout() {
-        Task { await workoutRuntime.prepareForWorkout() }
+    private var bpmSliderBinding: Binding<Double> {
+        Binding(
+            get: { bpmSliderPosition(for: fixedBPM) },
+            set: { setFixedBPM(bpmForSliderPosition($0)) }
+        )
+    }
+
+    private func bpmSliderPosition(for bpm: Int) -> Double {
+        let midpoint = 180
+        if bpm <= midpoint {
+            return 0.5 * Double(bpm - BPM.fixedCadenceMinimum)
+                / Double(midpoint - BPM.fixedCadenceMinimum)
+        }
+        return 0.5 + 0.5 * Double(bpm - midpoint)
+            / Double(BPM.maximum - midpoint)
+    }
+
+    private func bpmForSliderPosition(_ position: Double) -> Int {
+        let clamped = min(max(position, 0), 1)
+        let midpoint = 180
+        if clamped < 0.5 {
+            let ratio = clamped / 0.5
+            return BPM.fixedCadenceMinimum + Int(
+                (Double(midpoint - BPM.fixedCadenceMinimum) * ratio).rounded()
+            )
+        }
+        let ratio = (clamped - 0.5) / 0.5
+        return midpoint + Int(
+            (Double(BPM.maximum - midpoint) * ratio).rounded()
+        )
+    }
+
+    private func startStandbyWorkout() async {
+        guard !isStartingWorkout else { return }
+        isStartingWorkout = true
+        defer { isStartingWorkout = false }
+
+        await workoutRuntime.prepareForWorkout()
+        guard session.state == .idle, session.error == nil else { return }
 
         if stageTrainingConfiguration.isEnabled {
             stageTrainingConfiguration.ensureDefaultStages()
@@ -549,6 +609,7 @@ private struct PhoneCountdownView: View {
     let onFinished: () -> Void
 
     @State private var value = 3
+    @State private var ringProgress = 1.0
 
     var body: some View {
         ZStack {
@@ -557,14 +618,13 @@ private struct PhoneCountdownView: View {
             VStack(spacing: 26) {
                 ZStack {
                     Circle()
-                        .trim(from: 0, to: CGFloat(value) / 3)
+                        .trim(from: 0, to: CGFloat(ringProgress))
                         .stroke(
                             Theme.accent,
                             style: StrokeStyle(lineWidth: 12, lineCap: .round)
                         )
                         .rotationEffect(.degrees(-90))
                         .frame(width: 220, height: 220)
-                        .animation(.linear(duration: 1), value: value)
 
                     Text(value, format: .number)
                         .font(.system(size: 86, weight: .bold, design: .rounded))
@@ -579,6 +639,9 @@ private struct PhoneCountdownView: View {
             }
         }
         .task {
+            withAnimation(.linear(duration: 3)) {
+                ringProgress = 0
+            }
             for nextValue in [3, 2, 1] {
                 value = nextValue
                 do {
@@ -597,21 +660,19 @@ private struct PhoneWorkoutView: View {
     let workoutRuntime: V3WorkoutRuntime
     let workoutCoordinator: SharedWorkoutSessionCoordinator
 
-    private let workoutYellow = Color(red: 1, green: 0.82, blue: 0.2)
-
     var body: some View {
         ZStack {
-            TimelineView(.periodic(from: .now, by: 1)) { context in
+            TimelineView(.periodic(from: .now, by: 1)) { _ in
                 GeometryReader { proxy in
                     VStack(alignment: .leading, spacing: 0) {
-                        topSection(at: context.date)
-                            .padding(.top, 18)
+                        topSection
+                            .padding(.top, 8)
 
-                        Spacer(minLength: 28)
+                        Spacer(minLength: 16)
 
                         metricGrid
 
-                        Spacer(minLength: 24)
+                        Spacer(minLength: 18)
 
                         if session.state == .paused,
                            session.completionDecision == nil {
@@ -619,8 +680,11 @@ private struct PhoneWorkoutView: View {
                                 .transition(.opacity.combined(with: .move(edge: .bottom)))
                         }
 
-                        controls
-                            .padding(.bottom, max(10, proxy.safeAreaInsets.bottom))
+                        VStack(spacing: 12) {
+                            controls
+                            workoutPagerIndicator
+                        }
+                        .padding(.bottom, max(10, proxy.safeAreaInsets.bottom))
                     }
                     .padding(.horizontal, 24)
                 }
@@ -631,9 +695,9 @@ private struct PhoneWorkoutView: View {
                 completionDecisionView(decision)
             }
         }
-        .background(Color.black.ignoresSafeArea())
+        .background(Theme.phoneBackground.ignoresSafeArea())
         .animation(.easeInOut(duration: 0.18), value: session.state)
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(.light)
         .confirmationDialog(
             "结束本次运动？",
             isPresented: Binding(
@@ -659,19 +723,19 @@ private struct PhoneWorkoutView: View {
         _ decision: WorkoutCompletionDecision
     ) -> some View {
         ZStack {
-            Color.black.ignoresSafeArea()
+            Theme.phoneBackground.ignoresSafeArea()
 
             VStack(spacing: 18) {
                 Spacer()
 
                 Text(completionDecisionTitle(decision.reason))
                     .font(.system(size: 28, weight: .bold, design: .rounded))
-                    .foregroundStyle(workoutYellow)
+                    .foregroundStyle(Theme.phoneText)
                     .accessibilityIdentifier("completionDecisionTitle")
 
                 Text("要继续运动吗？")
                     .font(.system(size: 17, weight: .medium, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.76))
+                    .foregroundStyle(Theme.phoneText.opacity(0.68))
                     .accessibilityIdentifier("completionDecisionQuestion")
 
                 Spacer()
@@ -682,7 +746,7 @@ private struct PhoneWorkoutView: View {
                 .font(.system(size: 17, weight: .semibold, design: .rounded))
                 .foregroundStyle(Theme.onAccent)
                 .frame(maxWidth: .infinity, minHeight: 52)
-                .background(workoutYellow, in: Capsule())
+                .background(Theme.accent, in: Capsule())
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("continueWorkoutButton")
 
@@ -690,9 +754,9 @@ private struct PhoneWorkoutView: View {
                     resolveCompletion(.finishAndSave)
                 }
                 .font(.system(size: 17, weight: .semibold, design: .rounded))
-                .foregroundStyle(.white)
+                .foregroundStyle(Theme.onSecondaryButton)
                 .frame(maxWidth: .infinity, minHeight: 52)
-                .background(Color(white: 0.2), in: Capsule())
+                .background(Theme.secondaryButton, in: Capsule())
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("finishWorkoutButton")
             }
@@ -701,28 +765,18 @@ private struct PhoneWorkoutView: View {
         }
     }
 
-    private func topSection(at date: Date) -> some View {
+    private var topSection: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top) {
-                Image(systemName: "metronome")
-                    .font(.system(size: 25, weight: .bold))
-                    .foregroundStyle(Theme.onAccent)
-                    .frame(width: 52, height: 52)
-                    .background(Theme.accent, in: RoundedRectangle(cornerRadius: 13))
-                    .accessibilityIdentifier("workoutAppIcon")
-
-                Spacer()
-
-                Text(date, format: .dateTime.hour().minute())
-                    .font(.system(size: 17, weight: .semibold, design: .rounded))
-                    .foregroundStyle(Color.white.opacity(0.82))
-                    .monospacedDigit()
-                    .accessibilityIdentifier("systemTime")
-            }
+            Image(systemName: "metronome")
+                .font(.system(size: 25, weight: .bold))
+                .foregroundStyle(Theme.onAccent)
+                .frame(width: 52, height: 52)
+                .background(Theme.accent, in: RoundedRectangle(cornerRadius: 13))
+                .accessibilityIdentifier("workoutAppIcon")
 
             Text(formattedWorkoutTime(session.executionDurationSeconds))
                 .font(.system(size: 54, weight: .bold, design: .rounded))
-                .foregroundStyle(workoutYellow)
+                .foregroundStyle(Theme.phoneText)
                 .monospacedDigit()
                 .minimumScaleFactor(0.7)
                 .accessibilityIdentifier("workoutTotalTime")
@@ -738,13 +792,13 @@ private struct PhoneWorkoutView: View {
             HStack {
                 Text("调整固定步频")
                     .font(.system(size: 13, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.72))
+                    .foregroundStyle(Theme.phoneText.opacity(0.68))
 
                 Spacer()
 
                 Text("\(session.bpm.value) spm")
                     .font(.system(size: 15, weight: .bold, design: .rounded))
-                    .foregroundStyle(workoutYellow)
+                    .foregroundStyle(Theme.phoneText)
                     .monospacedDigit()
                     .accessibilityIdentifier("workoutBPMValue")
             }
@@ -776,7 +830,7 @@ private struct PhoneWorkoutView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
-        .background(Color(white: 0.1), in: RoundedRectangle(cornerRadius: 18))
+        .background(Color.black.opacity(0.055), in: RoundedRectangle(cornerRadius: 18))
         .padding(.bottom, 8)
     }
 
@@ -802,6 +856,18 @@ private struct PhoneWorkoutView: View {
         }
     }
 
+    private var workoutPagerIndicator: some View {
+        HStack(spacing: 7) {
+            Circle()
+                .fill(Theme.accent)
+                .frame(width: 8, height: 8)
+            Circle()
+                .fill(Theme.phoneText.opacity(0.22))
+                .frame(width: 8, height: 8)
+        }
+        .accessibilityHidden(true)
+    }
+
     private func controlButton(
         title: String,
         systemName: String,
@@ -812,13 +878,13 @@ private struct PhoneWorkoutView: View {
             VStack(spacing: 6) {
                 Image(systemName: systemName)
                     .font(.system(size: 23, weight: .bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.phoneText)
                     .frame(width: 58, height: 58)
-                    .background(Color(white: 0.2), in: Circle())
+                    .background(Color.black.opacity(0.07), in: Circle())
 
                 Text(title)
                     .font(.system(size: 13, weight: .medium, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.82))
+                    .foregroundStyle(Theme.phoneText.opacity(0.72))
             }
         }
         .buttonStyle(.plain)
@@ -911,8 +977,39 @@ private struct PhoneSessionTimerSelectionView: View {
                 }
 
                 Section("自定义") {
-                    Stepper("\(customMinutes) 分钟", value: $customMinutes, in: 1...180)
-                        .accessibilityIdentifier("sessionTimerCustomMinutes")
+                    HStack(spacing: 12) {
+                        Text("\(customMinutes) 分钟")
+                            .font(.system(size: 20, weight: .semibold, design: .rounded))
+                            .monospacedDigit()
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                            .accessibilityIdentifier("sessionTimerCustomMinutes")
+
+                        Spacer(minLength: 8)
+
+                        Button {
+                            customMinutes = max(1, customMinutes - 1)
+                        } label: {
+                            Image(systemName: "minus")
+                                .font(.system(size: 16, weight: .bold))
+                                .frame(width: 38, height: 38)
+                                .background(Color(white: 0.9), in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("减少自定义时长")
+
+                        Button {
+                            customMinutes = min(180, customMinutes + 1)
+                        } label: {
+                            Image(systemName: "plus")
+                                .font(.system(size: 16, weight: .bold))
+                                .frame(width: 38, height: 38)
+                                .background(Color(white: 0.9), in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("增加自定义时长")
+                    }
+                    .frame(minHeight: 48)
 
                     Button("使用 \(customMinutes) 分钟") {
                         guard let timer = SingleStageSessionTimer(customMinutes: customMinutes),
@@ -921,10 +1018,15 @@ private struct PhoneSessionTimerSelectionView: View {
                         }
                         isPresented = false
                     }
+                    .font(.system(size: 17, weight: .semibold, design: .rounded))
                     .accessibilityIdentifier("sessionTimerCustomApplyButton")
                 }
             }
             .navigationTitle("单段计时")
+            .font(.system(size: 17, weight: .medium, design: .rounded))
+            .foregroundStyle(.black)
+            .tint(Theme.accent)
+            .preferredColorScheme(.light)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("关闭") {
@@ -943,6 +1045,7 @@ private struct PhoneSessionTimerSelectionView: View {
         } label: {
             HStack {
                 Text(timer.title)
+                    .font(.system(size: 18, weight: .medium, design: .rounded))
                 Spacer()
                 if session.singleStageTimer == timer {
                     Image(systemName: "checkmark")

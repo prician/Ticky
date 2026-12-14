@@ -14,10 +14,12 @@ public final class WatchAudioPlaybackService: AudioPlaybackService {
     private var audioSession: AVAudioSession?
     private var routeChangeObserver: NSObjectProtocol?
     private var engineConfigurationObserver: NSObjectProtocol?
+    private var interruptionObserver: NSObjectProtocol?
     private var format: AVAudioFormat?
     private var isPlaying = false
     private var beatSchedule: BeatAccentSchedule?
     private var pausedAt: Date?
+    private var recoveryTask: Task<Void, Never>?
 
     public init() {}
 
@@ -114,7 +116,7 @@ public final class WatchAudioPlaybackService: AudioPlaybackService {
 
     public func changeBPM(to bpm: BPM, restartsAccentCycle: Bool) throws {
         guard isPlaying else { return }
-        guard hasUsableAudioRoute() else {
+        guard recoverPlaybackEngineIfNeeded() else {
             failAudioRoute()
             throw AudioPlaybackServiceError.routeUnavailable
         }
@@ -156,7 +158,7 @@ public final class WatchAudioPlaybackService: AudioPlaybackService {
 
     public func resume() throws {
         guard isPlaying, let player, let format else { return }
-        guard hasUsableAudioRoute() else {
+        guard recoverPlaybackEngineIfNeeded() else {
             failAudioRoute()
             throw AudioPlaybackServiceError.routeUnavailable
         }
@@ -246,12 +248,135 @@ public final class WatchAudioPlaybackService: AudioPlaybackService {
                 self?.evaluateAudioRouteHealth()
             }
         }
+        interruptionObserver = center.addObserver(
+            forName: AVAudioSession.interruptionNotification,
+            object: session,
+            queue: .main
+        ) { [weak self] notification in
+            let rawType = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+            guard rawType == AVAudioSession.InterruptionType.ended.rawValue else { return }
+            Task { @MainActor [weak self] in
+                self?.schedulePlaybackRecovery()
+            }
+        }
     }
 
     private func evaluateAudioRouteHealth() {
         guard isPlaying, !hasUsableAudioRoute() else { return }
 
-        failAudioRoute()
+        schedulePlaybackRecovery()
+    }
+
+    private func schedulePlaybackRecovery() {
+        guard isPlaying else { return }
+
+        recoveryTask?.cancel()
+        recoveryTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(180))
+            guard !Task.isCancelled, let self, self.isPlaying else { return }
+
+            for attempt in 0..<3 {
+                if self.recoverPlaybackEngineIfNeeded() {
+                    self.recoveryTask = nil
+                    return
+                }
+                if attempt < 2 {
+                    try? await Task.sleep(for: .milliseconds(220))
+                    guard !Task.isCancelled else { return }
+                }
+            }
+
+            self.recoveryTask = nil
+            self.failAudioRoute()
+        }
+    }
+
+    private func recoverPlaybackEngineIfNeeded() -> Bool {
+        guard isPlaying, let audioSession, let currentSchedule = beatSchedule else {
+            return false
+        }
+
+        if let engine, engine.isRunning {
+            if pausedAt != nil { return true }
+            if let player, player.isPlaying { return true }
+            player?.play()
+            if let player, player.isPlaying { return true }
+        }
+
+        do {
+            try audioSession.setCategory(
+                .playback,
+                mode: .default,
+                policy: AudioSessionConfiguration.watchMetronomeRoutePolicy.avRouteSharingPolicy,
+                options: []
+            )
+            try audioSession.setActive(true)
+
+            let sampleRate = audioSession.sampleRate
+            guard sampleRate > 0,
+                  let restoredFormat = AVAudioFormat(
+                    standardFormatWithSampleRate: sampleRate,
+                    channels: 1
+                  ) else {
+                throw AudioPlaybackError.invalidAudioFormat
+            }
+
+            let restoredEngine = AVAudioEngine()
+            let restoredPlayer = AVAudioPlayerNode()
+            restoredEngine.attach(restoredPlayer)
+            restoredEngine.connect(
+                restoredPlayer,
+                to: restoredEngine.mainMixerNode,
+                format: restoredFormat
+            )
+            restoredEngine.prepare()
+            try restoredEngine.start()
+
+            var schedule = currentSchedule
+            let now = pausedAt ?? Date()
+            let nextBeat = schedule.advance(to: now)
+            if pausedAt == nil {
+                let leadFrames = max(
+                    0,
+                    Int((nextBeat.dueDate.timeIntervalSince(now) * sampleRate).rounded())
+                )
+                let transition = try Self.makeTickBuffer(
+                    sampleRate: sampleRate,
+                    bpm: schedule.bpm,
+                    startingBeatIndex: nextBeat.index,
+                    leadFrames: leadFrames,
+                    format: restoredFormat
+                )
+                let loop = try Self.makeTickBuffer(
+                    sampleRate: sampleRate,
+                    bpm: schedule.bpm,
+                    startingBeatIndex: nextBeat.index + 2,
+                    leadFrames: 0,
+                    format: restoredFormat
+                )
+                restoredPlayer.scheduleBuffer(transition, at: nil, options: [])
+                restoredPlayer.scheduleBuffer(loop, at: nil, options: .loops)
+                restoredPlayer.play()
+            }
+
+            guard restoredEngine.isRunning,
+                  pausedAt != nil || restoredPlayer.isPlaying else {
+                throw AudioPlaybackServiceError.playbackFailed
+            }
+
+            removeAudioRouteObservers()
+            engine?.stop()
+            self.engine = restoredEngine
+            self.player = restoredPlayer
+            self.format = restoredFormat
+            beatSchedule = schedule
+            observeAudioRouteChanges(engine: restoredEngine, session: audioSession)
+            lastFailureDiagnostic = nil
+            return true
+        } catch {
+            lastFailureDiagnostic = Self.describeFailure(error, stage: "recoverEngine")
+            return false
+        }
     }
 
     private func hasUsableAudioRoute() -> Bool {
@@ -288,6 +413,8 @@ public final class WatchAudioPlaybackService: AudioPlaybackService {
     }
 
     private func tearDownAudio(deactivateSession: Bool) {
+        recoveryTask?.cancel()
+        recoveryTask = nil
         removeAudioRouteObservers()
         player?.stop()
         engine?.stop()
@@ -316,6 +443,10 @@ public final class WatchAudioPlaybackService: AudioPlaybackService {
         if let engineConfigurationObserver {
             NotificationCenter.default.removeObserver(engineConfigurationObserver)
             self.engineConfigurationObserver = nil
+        }
+        if let interruptionObserver {
+            NotificationCenter.default.removeObserver(interruptionObserver)
+            self.interruptionObserver = nil
         }
     }
 

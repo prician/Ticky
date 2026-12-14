@@ -221,7 +221,7 @@ struct MetronomeView: View {
     }
 
     private func runningPage(adapt: AdaptiveLayout) -> some View {
-        VStack(spacing: adapt(4)) {
+        VStack(spacing: adapt(5)) {
             Spacer(minLength: 0)
 
             if isStageTraining {
@@ -233,30 +233,40 @@ struct MetronomeView: View {
                 HStack(alignment: .lastTextBaseline, spacing: adapt(4)) {
                     Text(session.bpm.value, format: .number)
                         .font(.system(size: adapt(43), weight: .bold, design: .rounded))
-                        .minimumScaleFactor(0.75)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.55)
+                        .allowsTightening(true)
+                        .layoutPriority(1)
                     Text("spm 起")
                         .font(.system(size: adapt(11), design: .rounded))
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
                 }
+                .frame(maxWidth: .infinity)
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("stageTrainingFirstBPM")
             } else {
                 HStack(alignment: .lastTextBaseline, spacing: adapt(4)) {
                     Text(session.bpm.value, format: .number)
                         .font(.system(size: adapt(55), weight: .bold, design: .rounded))
-                        .minimumScaleFactor(0.72)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.55)
+                        .allowsTightening(true)
+                        .layoutPriority(1)
                         .accessibilityIdentifier("bpmValue")
                     Text("spm")
                         .font(.system(size: adapt(11), design: .rounded))
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
                 }
+                .frame(maxWidth: .infinity)
 
                 Text("旋转表冠调节")
                     .font(.system(size: adapt(10), design: .rounded))
                     .foregroundStyle(.secondary)
             }
 
-            Spacer(minLength: 0)
+            Spacer(minLength: adapt(12))
 
             capsuleButton(
                 title: "开始",
@@ -279,35 +289,39 @@ struct MetronomeView: View {
 
     private func settingsPage(adapt: AdaptiveLayout) -> some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: adapt(8)) {
+            VStack(alignment: .leading, spacing: adapt(10)) {
                 Toggle("阶段训练", isOn: stageTrainingBinding)
-                    .font(.system(size: adapt(12), weight: .semibold, design: .rounded))
+                    .font(.system(size: adapt(15), weight: .semibold, design: .rounded))
                     .tint(Theme.accent)
                     .accessibilityIdentifier("stageTrainingToggle")
 
-                VStack(alignment: .leading, spacing: adapt(3)) {
-                    HStack {
-                        Text("跑步预设")
-                            .font(.system(size: adapt(12), weight: .semibold, design: .rounded))
-                        Spacer(minLength: 0)
-                        Text("只读")
-                            .font(.system(size: adapt(9), design: .rounded))
-                            .foregroundStyle(.secondary)
-                    }
-
-                    ForEach(0..<runningPresetSummary.count, id: \.self) { index in
-                        let preset = runningPresetSummary[index]
-                        HStack(spacing: adapt(4)) {
-                            Text("阶段 \(index + 1)")
+                if isStageTraining {
+                    VStack(alignment: .leading, spacing: adapt(4)) {
+                        HStack {
+                            Text("跑步预设")
+                                .font(.system(size: adapt(14), weight: .semibold, design: .rounded))
                             Spacer(minLength: 0)
-                            Text("\(preset.minutes) 分钟 · \(preset.bpm) spm")
+                            Text("只读")
+                                .font(.system(size: adapt(11), design: .rounded))
+                                .foregroundStyle(.secondary)
                         }
-                        .font(.system(size: adapt(10), design: .rounded))
-                        .foregroundStyle(.secondary)
+
+                        ForEach(0..<runningPresetSummary.count, id: \.self) { index in
+                            let preset = runningPresetSummary[index]
+                            HStack(spacing: adapt(4)) {
+                                Text("阶段 \(index + 1)")
+                                Spacer(minLength: 0)
+                                Text("\(preset.minutes) 分钟 · \(preset.bpm) spm")
+                            }
+                            .font(.system(size: adapt(12), design: .rounded))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                        }
                     }
+                    .padding(.vertical, adapt(3))
+                    .accessibilityIdentifier("runningPresetSummary")
                 }
-                .padding(.vertical, adapt(2))
-                .accessibilityIdentifier("runningPresetSummary")
 
                 Button {
                     showingSessionTimer = true
@@ -315,14 +329,14 @@ struct MetronomeView: View {
                     HStack(spacing: adapt(5)) {
                         VStack(alignment: .leading, spacing: adapt(1)) {
                             Text("单段计时")
-                                .font(.system(size: adapt(12), weight: .semibold, design: .rounded))
+                                .font(.system(size: adapt(15), weight: .semibold, design: .rounded))
                             Text(isStageTraining ? "切换回固定步频后生效" : fixedTimerTitle)
-                                .font(.system(size: adapt(9), design: .rounded))
+                                .font(.system(size: adapt(11), design: .rounded))
                                 .foregroundStyle(.secondary)
                         }
                         Spacer(minLength: 0)
                         Image(systemName: "chevron.right")
-                            .font(.system(size: adapt(9), weight: .semibold))
+                            .font(.system(size: adapt(11), weight: .semibold))
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -331,11 +345,13 @@ struct MetronomeView: View {
                 .opacity(isStageTraining ? 0.55 : 1)
                 .accessibilityIdentifier("singleStageTimerEntry")
 
-                Text("自定义阶段请前往 iPhone App")
-                    .font(.system(size: adapt(9), design: .rounded))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("editStagesOnPhoneHint")
+                if isStageTraining {
+                    Text("自定义阶段请前往 iPhone App")
+                        .font(.system(size: adapt(11), design: .rounded))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("editStagesOnPhoneHint")
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, adapt(9))
@@ -354,9 +370,9 @@ struct MetronomeView: View {
     }
 
     private func workoutDataPage(adapt: AdaptiveLayout) -> some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
-            VStack(spacing: adapt(5)) {
-                HStack(alignment: .top) {
+        TimelineView(.periodic(from: .now, by: 1)) { _ in
+            VStack(spacing: adapt(7)) {
+                HStack {
                     Text("T")
                         .font(.system(size: adapt(10), weight: .bold, design: .rounded))
                         .foregroundStyle(Theme.onAccent)
@@ -365,15 +381,10 @@ struct MetronomeView: View {
                         .accessibilityLabel("Ticky")
 
                     Spacer(minLength: 0)
-
-                    Text(context.date, format: .dateTime.hour().minute())
-                        .font(.system(size: adapt(10), weight: .medium, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
                 }
 
                 Text(formattedDuration(session.executionDurationSeconds))
-                    .font(.system(size: adapt(36), weight: .bold, design: .rounded))
+                    .font(.system(size: adapt(38), weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(Theme.workoutTime)
                     .minimumScaleFactor(0.75)
@@ -386,7 +397,7 @@ struct MetronomeView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .padding(.horizontal, adapt(9))
-            .padding(.top, adapt(6))
+            .padding(.top, adapt(2))
             .padding(.bottom, adapt(23))
         }
         .accessibilityIdentifier("workoutDataPage")
@@ -633,8 +644,16 @@ struct MetronomeView: View {
         withAnimation(.easeOut(duration: 0.18)) {
             showingSavedToast = false
         }
-        Task { await workoutRuntime.prepareForWorkout() }
-        _ = workoutCoordinator.beginWatchWorkout(using: snapshot)
+        Task { @MainActor in
+            await workoutRuntime.prepareForWorkout()
+            guard countdownSeconds == nil,
+                  workoutCoordinator.countdownDeadline == nil,
+                  session.state == .idle,
+                  session.error == nil else {
+                return
+            }
+            _ = workoutCoordinator.beginWatchWorkout(using: snapshot)
+        }
     }
 
     private func togglePlayback() {
@@ -737,10 +756,11 @@ private struct WatchTwoPagePager<First: View, Second: View>: View {
                     ForEach(0..<2, id: \.self) { index in
                         Circle()
                             .fill(index == page.rawValue ? Theme.accent : Color.white.opacity(0.28))
-                            .frame(width: 5, height: 5)
+                            .frame(width: 6, height: 6)
                     }
                 }
-                .padding(.bottom, 4)
+                .frame(maxWidth: .infinity, alignment: .center)
+                .padding(.bottom, 3)
                 .allowsHitTesting(false)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("第 \(page.rawValue + 1) 页，共 2 页")

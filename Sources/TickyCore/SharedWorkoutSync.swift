@@ -416,6 +416,16 @@ public final class SharedWorkoutSyncCore {
         state = nil
     }
 
+    /// Clears an abandoned local session before a fresh start or retry.
+    public func discardLocalWorkout() {
+        guard let state,
+              state.session.originatingDevice == localDevice else {
+            return
+        }
+        self.state = nil
+        latestRemoteState = nil
+    }
+
     public func receiveRemoteState(_ remote: SharedWorkoutExecutionState) {
         if let current = state, current.session.id == remote.session.id {
             guard remote.supersedes(current) else { return }

@@ -16,26 +16,28 @@ struct V3WatchWorkoutMetricsView: View {
         _ first: V3WorkoutMetricCell,
         _ second: V3WorkoutMetricCell
     ) -> some View {
-        HStack(spacing: adapt(8)) {
+        HStack(spacing: adapt(7)) {
             metricCell(first)
             metricCell(second)
         }
     }
 
     private func metricCell(_ cell: V3WorkoutMetricCell) -> some View {
-        VStack(alignment: .leading, spacing: adapt(1)) {
+        VStack(alignment: .leading, spacing: adapt(2)) {
             HStack(alignment: .firstTextBaseline, spacing: adapt(2)) {
                 Text(cell.value)
-                    .font(.system(size: adapt(23), weight: .semibold, design: .rounded))
+                    .font(.system(size: adapt(27), weight: .semibold, design: .rounded))
                     .foregroundStyle(.white)
                     .monospacedDigit()
                     .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+                    .minimumScaleFactor(0.6)
+                    .allowsTightening(true)
 
                 Text(cell.unit)
-                    .font(.system(size: adapt(9), design: .rounded))
+                    .font(.system(size: adapt(10), weight: .medium, design: .rounded))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.75)
             }
 
             HStack(spacing: adapt(2)) {
@@ -44,8 +46,10 @@ struct V3WatchWorkoutMetricsView: View {
                 }
                 Text(cell.name)
             }
-            .font(.system(size: adapt(9), design: .rounded))
+            .font(.system(size: adapt(11), weight: .medium, design: .rounded))
             .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)

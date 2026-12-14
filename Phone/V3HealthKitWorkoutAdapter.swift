@@ -22,13 +22,8 @@ final class V3HealthKitWorkoutAdapter: V3WorkoutHealthAdapting {
 
         do {
             try await healthStore.requestAuthorization(
-                toShare: [
-                    HKObjectType.workoutType(),
-                    distanceType,
-                    energyType,
-                ],
+                toShare: [HKObjectType.workoutType()],
                 read: [
-                    HKObjectType.workoutType(),
                     distanceType,
                     energyType,
                     heartRateType,
@@ -39,14 +34,9 @@ final class V3HealthKitWorkoutAdapter: V3WorkoutHealthAdapting {
             return authorization
         }
 
-        switch healthStore.authorizationStatus(for: HKObjectType.workoutType()) {
-        case .sharingAuthorized:
-            authorization = .authorized
-        case .sharingDenied, .notDetermined:
-            authorization = .denied
-        @unknown default:
-            authorization = .denied
-        }
+        // Apple does not expose read-authorization status. A completed request is
+        // enough to enable read metrics; writeback failures are handled separately.
+        authorization = .authorized
         return authorization
     }
 
@@ -148,11 +138,9 @@ final class V3HealthKitWorkoutAdapter: V3WorkoutHealthAdapting {
             }
         }
 
-        let samples = Self.quantitySamples(for: workout)
         do {
-            if !samples.isEmpty {
-                try await builder.addSamples(samples)
-            }
+            // Keep the Health permission surface small: write one workout summary
+            // instead of requesting separate write access for every quantity type.
             try await builder.endCollection(at: workout.endedAt)
             _ = try await builder.finishWorkout()
             latestMetrics = V3WorkoutMetrics()
@@ -258,44 +246,5 @@ final class V3HealthKitWorkoutAdapter: V3WorkoutHealthAdapting {
         return value
     }
 
-    private static func quantitySamples(
-        for workout: V3WorkoutHealthWriteback
-    ) -> [HKSample] {
-        var samples: [HKSample] = []
 
-        if let distance = workout.metrics.distanceMeters,
-           distance > 0,
-           let distanceType {
-            samples.append(HKQuantitySample(
-                type: distanceType,
-                quantity: HKQuantity(unit: .meter(), doubleValue: distance),
-                start: workout.startedAt,
-                end: workout.endedAt
-            ))
-        }
-
-        if let energy = workout.metrics.activeEnergyKilocalories,
-           energy > 0,
-           let activeEnergyType {
-            samples.append(HKQuantitySample(
-                type: activeEnergyType,
-                quantity: HKQuantity(unit: .kilocalorie(), doubleValue: energy),
-                start: workout.startedAt,
-                end: workout.endedAt
-            ))
-        }
-
-        if let heartRate = workout.metrics.currentHeartRateBPM,
-           heartRate > 0,
-           let heartRateType {
-            samples.append(HKQuantitySample(
-                type: heartRateType,
-                quantity: HKQuantity(unit: heartRateUnit, doubleValue: heartRate),
-                start: workout.endedAt,
-                end: workout.endedAt
-            ))
-        }
-
-        return samples
-    }
 }
