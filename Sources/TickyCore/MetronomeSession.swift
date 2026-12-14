@@ -374,6 +374,21 @@ public final class MetronomeSession {
 
     @discardableResult
     public func startWorkout(using snapshot: WorkoutExecutionSnapshot) -> Bool {
+        startWorkout(
+            using: snapshot,
+            elapsedSeconds: 0,
+            isPaused: false,
+            currentBPM: nil
+        )
+    }
+
+    @discardableResult
+    public func startWorkout(
+        using snapshot: WorkoutExecutionSnapshot,
+        elapsedSeconds: TimeInterval,
+        isPaused: Bool,
+        currentBPM: BPM? = nil
+    ) -> Bool {
         guard state == .idle else { return false }
         guard snapshot.mode == .fixedCadence
             ? snapshot.stages.isEmpty
@@ -395,7 +410,43 @@ public final class MetronomeSession {
             stageTrainingStages = snapshot.stages
         }
         hasConfiguredV3Training = true
-        return startPlayback(executionSnapshot: snapshot)
+        guard startPlayback(executionSnapshot: snapshot) else { return false }
+
+        let elapsed = max(0, elapsedSeconds)
+        accumulatedPlaybackSeconds = elapsed
+        lastExecutionDurationSeconds = elapsed
+        switch snapshot.mode {
+        case .fixedCadence:
+            let bpm = currentBPM ?? snapshot.initialBPM
+            if bpm != snapshot.initialBPM,
+               bpm.isValidFixedCadence,
+               (try? audioPlaybackService.changeBPM(
+                   to: bpm,
+                   accentPattern: .heavyLight,
+                   restartsAccentCycle: false
+               )) != nil {
+                liveSessionBPM = bpm
+            }
+        case .stageTraining:
+            let stageIndex = Self.stageIndex(at: elapsed, stages: snapshot.stages)
+            let stageBPM = currentBPM ?? snapshot.stages[safe: stageIndex]?.bpm
+                ?? snapshot.initialBPM
+            if stageBPM != snapshot.initialBPM,
+               (try? audioPlaybackService.changeBPM(
+                   to: stageBPM,
+                   accentPattern: .heavyLight,
+                   restartsAccentCycle: true
+               )) != nil {
+                liveSessionBPM = stageBPM
+            }
+            lastAppliedStageIndex = stageIndex
+        }
+        if isPaused {
+            try? audioPlaybackService.pause()
+            playbackStartedAt = nil
+            state = .paused
+        }
+        return true
     }
 
     @discardableResult

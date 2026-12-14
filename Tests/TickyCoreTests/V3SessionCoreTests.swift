@@ -72,6 +72,38 @@ final class V3SessionCoreTests: XCTestCase {
         XCTAssertEqual(session.stageTrainingStages, stages)
     }
 
+    func test接管运行中阶段运动采用总时长当前阶段与暂停状态() throws {
+        let clock = V3SessionClock(date: Date(timeIntervalSince1970: 1_000))
+        let audio = V3SessionAudioSpy()
+        let session = V3SessionAudioSpy.makeSession(audio: audio, clock: clock)
+        let snapshot = WorkoutExecutionSnapshot(
+            mode: .stageTraining,
+            stages: [
+                try XCTUnwrap(WorkoutStage(minutes: 1, bpm: BPM(160)!)),
+                try XCTUnwrap(WorkoutStage(minutes: 1, bpm: BPM(180)!)),
+            ],
+            initialBPM: BPM(160)!,
+            singleStageTimer: nil,
+            recordTitle: "阶段步频训练",
+            capturedAt: clock.now()
+        )
+
+        XCTAssertTrue(session.startWorkout(
+            using: snapshot,
+            elapsedSeconds: 75,
+            isPaused: true
+        ))
+
+        XCTAssertEqual(session.state, .paused)
+        XCTAssertEqual(session.executionDurationSeconds, 75)
+        XCTAssertEqual(session.activeStageIndex, 1)
+        XCTAssertEqual(session.bpm, BPM(180)!)
+        XCTAssertEqual(audio.startedBPMs, [BPM(160)!])
+        XCTAssertEqual(audio.changedBPMs, [BPM(180)!])
+        XCTAssertEqual(audio.pauseCount, 1)
+        XCTAssertNil(session.sessionRecords.first)
+    }
+
     func test阶段顺序推进到最后一段后暂停并等待完成决策() throws {
         let clock = V3SessionClock(date: Date(timeIntervalSince1970: 1_000))
         let audio = V3SessionAudioSpy()
