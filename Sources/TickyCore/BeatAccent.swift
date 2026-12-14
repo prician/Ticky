@@ -1,10 +1,5 @@
 import Foundation
 
-public enum AccentPattern: String, Codable, CaseIterable, Equatable, Sendable {
-    case none
-    case heavyLight
-}
-
 public enum BeatAccent: Equatable, Sendable {
     case regular
     case heavy
@@ -25,17 +20,11 @@ public struct ScheduledBeat: Equatable, Sendable {
 
 public struct BeatAccentSchedule: Equatable, Sendable {
     public private(set) var bpm: BPM
-    public private(set) var accentPattern: AccentPattern
     public private(set) var nextBeatIndex: Int
     public private(set) var nextBeatDueDate: Date
 
-    public init(
-        bpm: BPM,
-        accentPattern: AccentPattern = .none,
-        startingAt date: Date
-    ) {
+    public init(bpm: BPM, startingAt date: Date) {
         self.bpm = bpm
-        self.accentPattern = accentPattern
         self.nextBeatIndex = 0
         self.nextBeatDueDate = date
     }
@@ -44,7 +33,7 @@ public struct BeatAccentSchedule: Equatable, Sendable {
         ScheduledBeat(
             index: nextBeatIndex,
             dueDate: nextBeatDueDate,
-            accent: accentPattern.beatAccent(forBeatIndex: nextBeatIndex)
+            accent: Self.beatAccent(forBeatIndex: nextBeatIndex)
         )
     }
 
@@ -61,7 +50,6 @@ public struct BeatAccentSchedule: Equatable, Sendable {
     @discardableResult
     public mutating func changeBPM(
         to bpm: BPM,
-        accentPattern: AccentPattern,
         at date: Date,
         restartsAccentCycle: Bool
     ) -> ScheduledBeat {
@@ -72,23 +60,15 @@ public struct BeatAccentSchedule: Equatable, Sendable {
             advance(to: date)
         }
         self.bpm = bpm
-        self.accentPattern = accentPattern
         return nextBeat
     }
 
     public mutating func delayNextBeat(by seconds: TimeInterval) {
         nextBeatDueDate = nextBeatDueDate.addingTimeInterval(seconds)
     }
-}
 
-public extension AccentPattern {
-    func beatAccent(forBeatIndex index: Int) -> BeatAccent {
-        switch self {
-        case .none:
-            .regular
-        case .heavyLight:
-            index.isMultiple(of: 2) ? .heavy : .light
-        }
+    public static func beatAccent(forBeatIndex index: Int) -> BeatAccent {
+        index.isMultiple(of: 2) ? .heavy : .light
     }
 }
 

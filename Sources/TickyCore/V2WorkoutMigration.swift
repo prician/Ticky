@@ -23,14 +23,16 @@ public enum V2WorkoutMigration {
     }
 
     public static func records(in defaults: UserDefaults) -> [WorkoutRecord] {
-        for key in [legacySessionRecordsKey, legacySharedConfigurationKey] {
-            guard let data = defaults.data(forKey: key) else { continue }
-            let migrated = records(from: data)
-            if !migrated.isEmpty {
-                return migrated
-            }
+        let migrated: [WorkoutRecord] = [
+            legacySessionRecordsKey,
+            legacySharedConfigurationKey,
+            legacyCurrentRhythmKey,
+            legacySavedRhythmsKey,
+        ].flatMap { key -> [WorkoutRecord] in
+            guard let data = defaults.data(forKey: key) else { return [] }
+            return records(from: data)
         }
-        return []
+        return WorkoutRecordRetention.keepingLatest(migrated)
     }
 
     public static func configuration(from data: Data) -> RestorableWorkoutConfiguration? {
@@ -57,12 +59,11 @@ public enum V2WorkoutMigration {
     public static func records(from data: Data) -> [WorkoutRecord] {
         if let envelope = try? JSONDecoder().decode(LegacyEnvelope.self, from: data),
            envelope.isSupportedVersion {
-            let timer = envelope.singleStageTimer ?? .off
-            return records(from: envelope.legacyRecords, singleStageTimer: timer)
+            return records(from: envelope.legacyRecords)
         }
 
         if let records = try? JSONDecoder().decode([LegacyRecord].self, from: data) {
-            return self.records(from: records, singleStageTimer: .off)
+            return self.records(from: records)
         }
 
         return []
@@ -91,14 +92,11 @@ public enum V2WorkoutMigration {
         return RestorableWorkoutConfiguration(mode: .stageTraining, stages: stages)
     }
 
-    private static func records(
-        from legacyRecords: [LegacyRecord],
-        singleStageTimer: SingleStageSessionTimer
-    ) -> [WorkoutRecord] {
+    private static func records(from legacyRecords: [LegacyRecord]) -> [WorkoutRecord] {
         let migrated = legacyRecords.compactMap { legacyRecord -> WorkoutRecord? in
             guard let configuration = configuration(
                 from: legacyRecord.snapshot.rhythm,
-                singleStageTimer: singleStageTimer
+                singleStageTimer: .off
             ) else {
                 return nil
             }
@@ -154,7 +152,7 @@ private struct LegacyEnvelope: Decodable {
     }
 
     var legacyRecords: [LegacyRecord] {
-        records ?? sessionRecords ?? []
+        (records ?? []) + (sessionRecords ?? [])
     }
 
     private enum CodingKeys: String, CodingKey {

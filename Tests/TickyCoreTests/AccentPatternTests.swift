@@ -4,14 +4,18 @@ import TickyCore
 
 @MainActor
 final class AccentPatternTests: XCTestCase {
-    func test重轻音只有关闭和固定两拍且从重拍开始交替() {
-        XCTAssertEqual(Set(AccentPattern.allCases), [.none, .heavyLight])
-        XCTAssertEqual(AccentPattern.none.beatAccent(forBeatIndex: 0), .regular)
-        XCTAssertEqual(AccentPattern.none.beatAccent(forBeatIndex: 1), .regular)
-        XCTAssertEqual(AccentPattern.heavyLight.beatAccent(forBeatIndex: 0), .heavy)
-        XCTAssertEqual(AccentPattern.heavyLight.beatAccent(forBeatIndex: 1), .light)
-        XCTAssertEqual(AccentPattern.heavyLight.beatAccent(forBeatIndex: 2), .heavy)
-        XCTAssertEqual(AccentPattern.heavyLight.beatAccent(forBeatIndex: 3), .light)
+    func test固定两拍始终从重拍开始并轻重交替() {
+        let start = Date(timeIntervalSince1970: 1_000)
+        let bpm = BPM(180)!
+        var schedule = BeatAccentSchedule(bpm: bpm, startingAt: start)
+
+        XCTAssertEqual(schedule.nextBeat.accent, .heavy)
+        schedule.advance(to: start.addingTimeInterval(bpm.secondsPerBeat * 0.5))
+        XCTAssertEqual(schedule.nextBeat.accent, .light)
+        schedule.advance(to: start.addingTimeInterval(bpm.secondsPerBeat * 1.5))
+        XCTAssertEqual(schedule.nextBeat.accent, .heavy)
+        schedule.advance(to: start.addingTimeInterval(bpm.secondsPerBeat * 2.5))
+        XCTAssertEqual(schedule.nextBeat.accent, .light)
     }
 
     func test固定步频始终使用重轻两拍且暂停调速不重开重拍周期() throws {
@@ -25,10 +29,7 @@ final class AccentPatternTests: XCTestCase {
 
         XCTAssertTrue(session.configureFixedCadence(bpm: BPM(180)!))
         session.start()
-        XCTAssertEqual(
-            audio.startRequests,
-            [AccentAudioRequest(bpm: BPM(180)!, accentPattern: .heavyLight)]
-        )
+        XCTAssertEqual(audio.startRequests, [BPM(180)!])
 
         session.setBPM(200)
         XCTAssertEqual(audio.changeRequests, [])
@@ -37,54 +38,31 @@ final class AccentPatternTests: XCTestCase {
         session.setBPM(200)
         XCTAssertEqual(
             audio.changeRequests,
-            [
-                AccentChangeRequest(
-                    bpm: BPM(200)!,
-                    accentPattern: .heavyLight,
-                    restartsAccentCycle: false
-                )
-            ]
+            [AccentChangeRequest(bpm: BPM(200)!, restartsAccentCycle: false)]
         )
     }
 }
 
-private struct AccentAudioRequest: Equatable {
-    let bpm: BPM
-    let accentPattern: AccentPattern
-}
-
 private struct AccentChangeRequest: Equatable {
     let bpm: BPM
-    let accentPattern: AccentPattern
     let restartsAccentCycle: Bool
 }
 
 private final class AccentAudioPlaybackSpy: AudioPlaybackService {
     var onAudioRouteFailure: (() -> Void)?
-    private(set) var startRequests: [AccentAudioRequest] = []
+    private(set) var startRequests: [BPM] = []
     private(set) var changeRequests: [AccentChangeRequest] = []
 
     func start(bpm: BPM) throws {
-        startRequests.append(AccentAudioRequest(bpm: bpm, accentPattern: .none))
-    }
-
-    func start(bpm: BPM, accentPattern: AccentPattern) throws {
-        startRequests.append(
-            AccentAudioRequest(bpm: bpm, accentPattern: accentPattern)
-        )
+        startRequests.append(bpm)
     }
 
     func changeBPM(to bpm: BPM) throws {}
 
-    func changeBPM(
-        to bpm: BPM,
-        accentPattern: AccentPattern,
-        restartsAccentCycle: Bool
-    ) throws {
+    func changeBPM(to bpm: BPM, restartsAccentCycle: Bool) throws {
         changeRequests.append(
             AccentChangeRequest(
                 bpm: bpm,
-                accentPattern: accentPattern,
                 restartsAccentCycle: restartsAccentCycle
             )
         )

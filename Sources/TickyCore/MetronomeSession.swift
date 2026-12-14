@@ -6,13 +6,8 @@ public protocol AudioPlaybackService: AnyObject {
     var onAudioRouteFailure: (() -> Void)? { get set }
     var lastFailureDiagnostic: String? { get }
     func start(bpm: BPM) throws
-    func start(bpm: BPM, accentPattern: AccentPattern) throws
     func changeBPM(to bpm: BPM) throws
-    func changeBPM(
-        to bpm: BPM,
-        accentPattern: AccentPattern,
-        restartsAccentCycle: Bool
-    ) throws
+    func changeBPM(to bpm: BPM, restartsAccentCycle: Bool) throws
     func pause() throws
     func resume() throws
     func stop() throws
@@ -21,17 +16,9 @@ public protocol AudioPlaybackService: AnyObject {
 public extension AudioPlaybackService {
     var lastFailureDiagnostic: String? { nil }
 
-    func start(bpm: BPM, accentPattern: AccentPattern) throws {
-        try start(bpm: bpm)
-    }
-
     func changeBPM(to bpm: BPM) throws {}
 
-    func changeBPM(
-        to bpm: BPM,
-        accentPattern: AccentPattern,
-        restartsAccentCycle: Bool
-    ) throws {
+    func changeBPM(to bpm: BPM, restartsAccentCycle: Bool) throws {
         try changeBPM(to: bpm)
     }
 }
@@ -292,7 +279,6 @@ public final class MetronomeSession {
                restoredBPM.isValidFixedCadence,
                (try? audioPlaybackService.changeBPM(
                    to: restoredBPM,
-                   accentPattern: .heavyLight,
                    restartsAccentCycle: false
                )) != nil {
                 liveSessionBPM = restoredBPM
@@ -304,7 +290,6 @@ public final class MetronomeSession {
             if stageBPM != snapshot.initialBPM,
                (try? audioPlaybackService.changeBPM(
                    to: stageBPM,
-                   accentPattern: .heavyLight,
                    restartsAccentCycle: true
                )) != nil {
                 liveSessionBPM = stageBPM
@@ -380,7 +365,6 @@ public final class MetronomeSession {
         if let currentBPM,
            (try? audioPlaybackService.changeBPM(
                to: currentBPM,
-               accentPattern: .heavyLight,
                restartsAccentCycle: false
            )) != nil {
             liveSessionBPM = currentBPM
@@ -425,7 +409,6 @@ public final class MetronomeSession {
         }
         guard (try? audioPlaybackService.changeBPM(
             to: bpm,
-            accentPattern: .heavyLight,
             restartsAccentCycle: false
         )) != nil else { return }
         liveSessionBPM = bpm
@@ -553,7 +536,6 @@ public final class MetronomeSession {
             }
             guard (try? audioPlaybackService.changeBPM(
                 to: stage.bpm,
-                accentPattern: .heavyLight,
                 restartsAccentCycle: true
             )) != nil else {
                 return
@@ -624,8 +606,7 @@ public final class MetronomeSession {
         guard state == .idle else { return false }
         do {
             try audioPlaybackService.start(
-                bpm: executionSnapshot.initialBPM,
-                accentPattern: .heavyLight
+                bpm: executionSnapshot.initialBPM
             )
             self.executionSnapshot = executionSnapshot
             liveSessionBPM = executionSnapshot.initialBPM

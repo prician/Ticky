@@ -4,6 +4,8 @@ import TickyCore
 import TickyWatchAudio
 import WatchKit
 
+private let v2WorkoutMigrationCompletedKey = "ticky.v2WorkoutMigration.completed"
+
 @main
 struct TickyApp: App {
     @Environment(\.scenePhase) private var scenePhase
@@ -19,6 +21,16 @@ struct TickyApp: App {
             audioPlaybackService: WatchAudioPlaybackService(),
             bpmStorage: storage
         )
+        let migratedLegacyConfiguration: RestorableWorkoutConfiguration?
+        if defaults.bool(forKey: v2WorkoutMigrationCompletedKey) {
+            migratedLegacyConfiguration = nil
+        } else {
+            migratedLegacyConfiguration = V2WorkoutMigration.configuration(in: defaults)
+            defaults.set(true, forKey: v2WorkoutMigrationCompletedKey)
+        }
+        if let migratedLegacyConfiguration {
+            _ = migratedLegacyConfiguration.restore(into: session)
+        }
         let sourceID = UserDefaultsBPMStorage.stableSourceID(defaults: defaults)
         let workoutRuntime = V3WorkoutRuntime(
             defaults: defaults,

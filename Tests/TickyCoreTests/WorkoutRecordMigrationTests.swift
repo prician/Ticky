@@ -27,13 +27,14 @@ final class WorkoutRecordMigrationTests: XCTestCase {
         XCTAssertFalse(String(describing: configuration).contains("heavyLight"))
     }
 
-    func test旧多段配置只迁移前五段且按分钟向上取整丢弃名称类型重音() throws {
+    func test旧多段配置只迁移前五段并钳制BPM且丢弃名称类型重音() throws {
+        let bpmValues = [60, 70, 80, 100, 130, 250]
         let stages = (1...6).map { index in
             LegacyV2Stage(
                 id: UUID(),
                 name: "自定义 \(index)",
                 durationSeconds: index * 75,
-                bpm: LegacyV2BPM(value: 150 + index),
+                bpm: LegacyV2BPM(value: bpmValues[index - 1]),
                 accentPattern: index.isMultiple(of: 2) ? "heavyLight" : "none",
                 type: "run"
             )
@@ -57,7 +58,7 @@ final class WorkoutRecordMigrationTests: XCTestCase {
         XCTAssertEqual(configuration.mode, .stageTraining)
         XCTAssertEqual(configuration.stages.count, 5)
         XCTAssertEqual(configuration.stages.map(\.minutes), [2, 3, 4, 5, 7])
-        XCTAssertEqual(configuration.stages.map(\.bpm.value), [151, 152, 153, 154, 155])
+        XCTAssertEqual(configuration.stages.map(\.bpm.value), [80, 80, 80, 100, 130])
         XCTAssertFalse(String(describing: configuration).contains("自定义"))
         XCTAssertFalse(String(describing: configuration).contains("旧多段名称"))
         XCTAssertFalse(String(describing: configuration).contains("heavyLight"))
@@ -93,7 +94,7 @@ final class WorkoutRecordMigrationTests: XCTestCase {
         XCTAssertEqual(migratedConfiguration.singleStageTimer, .minutes(10))
         XCTAssertEqual(migratedRecords.count, 1)
         XCTAssertEqual(migratedRecords[0].title, "单段 · 176 spm")
-        XCTAssertEqual(migratedRecords[0].singleStageTimer, .minutes(10))
+        XCTAssertEqual(migratedRecords[0].singleStageTimer, .off)
 
         let unversionedData = try JSONEncoder().encode([record])
         XCTAssertEqual(V2WorkoutMigration.records(from: unversionedData).count, 1)
@@ -136,6 +137,58 @@ final class WorkoutRecordMigrationTests: XCTestCase {
         XCTAssertEqual(migratedConfiguration.singleStageTimer, .minutes(10))
         XCTAssertEqual(migratedRecords.count, 1)
         XCTAssertEqual(migratedRecords[0].title, "单段 · 176 spm")
+    }
+
+    func test迁移记录合并两个旧存储来源并保持最新顺序() throws {
+        let suiteName = "WorkoutRecordMigrationTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let older = LegacyV2Record(
+            id: UUID(),
+            snapshot: LegacyV2Snapshot(
+                rhythm: singleStageConfiguration(
+                    bpm: 176,
+                    name: "旧记录",
+                    accent: nil
+                )
+            ),
+            date: Date(timeIntervalSince1970: 100),
+            durationSeconds: 600,
+            isCompleted: true
+        )
+        let newer = LegacyV2Record(
+            id: UUID(),
+            snapshot: LegacyV2Snapshot(
+                rhythm: singleStageConfiguration(
+                    bpm: 180,
+                    name: "共享记录",
+                    accent: nil
+                )
+            ),
+            date: Date(timeIntervalSince1970: 200),
+            durationSeconds: 300,
+            isCompleted: true
+        )
+        let envelope = LegacyV2Envelope(
+            schemaVersion: 2,
+            currentSelection: LegacyV2Selection(
+                rhythm: singleStageConfiguration(
+                    bpm: 180,
+                    name: "共享记录",
+                    accent: nil
+                )
+            ),
+            singleStageTimer: .off,
+            records: [newer]
+        )
+
+        defaults.set(try JSONEncoder().encode([older]), forKey: "ticky.sessionRecords")
+        defaults.set(try JSONEncoder().encode(envelope), forKey: "ticky.sharedConfiguration")
+
+        XCTAssertEqual(V2WorkoutMigration.records(in: defaults).map(\.date), [
+            Date(timeIntervalSince1970: 200),
+            Date(timeIntervalSince1970: 100),
+        ])
     }
 
     func test旧保存节奏数组只迁移首个兼容配置() throws {

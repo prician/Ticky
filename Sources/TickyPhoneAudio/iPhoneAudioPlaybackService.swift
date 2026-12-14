@@ -21,16 +21,11 @@ public final class iPhoneAudioPlaybackService: AudioPlaybackService {
     private var format: AVAudioFormat?
     private var isPlaying = false
     private var beatSchedule: BeatAccentSchedule?
-    private var currentAccentPattern: AccentPattern = .none
     private var pausedAt: Date?
 
     public init() {}
 
     public func start(bpm: BPM) throws {
-        try start(bpm: bpm, accentPattern: .none)
-    }
-
-    public func start(bpm: BPM, accentPattern: AccentPattern) throws {
         guard !isPlaying else { return }
 
         let session = AVAudioSession.sharedInstance()
@@ -60,13 +55,11 @@ public final class iPhoneAudioPlaybackService: AudioPlaybackService {
             let now = Date()
             let schedule = BeatAccentSchedule(
                 bpm: bpm,
-                accentPattern: accentPattern,
                 startingAt: now
             )
             let buffer = try Self.makeTickBuffer(
                 sampleRate: sampleRate,
                 bpm: bpm,
-                accentPattern: accentPattern,
                 startingBeatIndex: schedule.nextBeat.index,
                 leadFrames: 0,
                 format: format
@@ -96,7 +89,6 @@ public final class iPhoneAudioPlaybackService: AudioPlaybackService {
             self.player = player
             self.format = format
             beatSchedule = schedule
-            currentAccentPattern = accentPattern
             pausedAt = nil
             isPlaying = true
             observeAudioRouteChanges(engine: engine, session: session)
@@ -110,18 +102,10 @@ public final class iPhoneAudioPlaybackService: AudioPlaybackService {
     }
 
     public func changeBPM(to bpm: BPM) throws {
-        try changeBPM(
-            to: bpm,
-            accentPattern: currentAccentPattern,
-            restartsAccentCycle: false
-        )
+        try changeBPM(to: bpm, restartsAccentCycle: false)
     }
 
-    public func changeBPM(
-        to bpm: BPM,
-        accentPattern: AccentPattern,
-        restartsAccentCycle: Bool
-    ) throws {
+    public func changeBPM(to bpm: BPM, restartsAccentCycle: Bool) throws {
         guard isPlaying else { return }
         guard hasUsableAudioRoute() else {
             failAudioRoute()
@@ -132,17 +116,14 @@ public final class iPhoneAudioPlaybackService: AudioPlaybackService {
             let now = pausedAt ?? Date()
             var schedule = beatSchedule ?? BeatAccentSchedule(
                 bpm: bpm,
-                accentPattern: accentPattern,
                 startingAt: now
             )
             let nextBeat = schedule.changeBPM(
                 to: bpm,
-                accentPattern: accentPattern,
                 at: now,
                 restartsAccentCycle: restartsAccentCycle
             )
             beatSchedule = schedule
-            currentAccentPattern = accentPattern
             if pausedAt == nil {
                 try replaceAudioBuffer(
                     with: schedule,
@@ -263,7 +244,6 @@ public final class iPhoneAudioPlaybackService: AudioPlaybackService {
         format = nil
         isPlaying = false
         beatSchedule = nil
-        currentAccentPattern = .none
         pausedAt = nil
     }
 
@@ -289,12 +269,11 @@ public final class iPhoneAudioPlaybackService: AudioPlaybackService {
             0,
             Int((nextBeat.dueDate.timeIntervalSince(date) * format.sampleRate).rounded())
         )
-        let beatsInLoop = schedule.accentPattern == .heavyLight ? 2 : 1
+        let beatsInLoop = 2
         let nextLoopBeatIndex = nextBeat.index + beatsInLoop
         let transition = try Self.makeTickBuffer(
             sampleRate: format.sampleRate,
             bpm: schedule.bpm,
-            accentPattern: schedule.accentPattern,
             startingBeatIndex: nextBeat.index,
             leadFrames: leadFrames,
             format: format
@@ -302,7 +281,6 @@ public final class iPhoneAudioPlaybackService: AudioPlaybackService {
         let loop = try Self.makeTickBuffer(
             sampleRate: format.sampleRate,
             bpm: schedule.bpm,
-            accentPattern: schedule.accentPattern,
             startingBeatIndex: nextLoopBeatIndex,
             leadFrames: 0,
             format: format
@@ -317,13 +295,12 @@ public final class iPhoneAudioPlaybackService: AudioPlaybackService {
     private static func makeTickBuffer(
         sampleRate: Double,
         bpm: BPM,
-        accentPattern: AccentPattern,
         startingBeatIndex: Int,
         leadFrames: Int,
         format: AVAudioFormat
     ) throws -> AVAudioPCMBuffer {
         let beatFrameCount = Int((sampleRate * bpm.secondsPerBeat).rounded())
-        let beatsInLoop = accentPattern == .heavyLight ? 2 : 1
+        let beatsInLoop = 2
         let frameCount = leadFrames + beatFrameCount * beatsInLoop
         guard beatFrameCount > 0,
               let buffer = AVAudioPCMBuffer(
@@ -343,21 +320,19 @@ public final class iPhoneAudioPlaybackService: AudioPlaybackService {
         writeTick(
             to: samples,
             at: firstTickFrame,
-            beatAccent: accentPattern.beatAccent(forBeatIndex: startingBeatIndex),
+            beatAccent: BeatAccentSchedule.beatAccent(forBeatIndex: startingBeatIndex),
             sampleRate: sampleRate,
             frameCount: frameCount
         )
-        if accentPattern == .heavyLight {
-            writeTick(
-                to: samples,
-                at: firstTickFrame + beatFrameCount,
-                beatAccent: accentPattern.beatAccent(
-                    forBeatIndex: startingBeatIndex + 1
-                ),
-                sampleRate: sampleRate,
-                frameCount: frameCount
-            )
-        }
+        writeTick(
+            to: samples,
+            at: firstTickFrame + beatFrameCount,
+            beatAccent: BeatAccentSchedule.beatAccent(
+                forBeatIndex: startingBeatIndex + 1
+            ),
+            sampleRate: sampleRate,
+            frameCount: frameCount
+        )
 
         return buffer
     }
