@@ -16,6 +16,9 @@ public final class WatchConnectivityWorkoutSyncTransport: NSObject,
     private let session: WCSession
     private weak var core: SharedWorkoutSyncCore?
     private var activationRequested = false
+    private var latestState: SharedWorkoutExecutionState?
+    private var lastMetricsUserInfoSentAt: Date?
+    public var onMetricsReceived: ((V3WorkoutMetricSyncPayload) -> Void)?
 
     public init(session: WCSession = .default) {
         self.session = session
@@ -55,6 +58,7 @@ public final class WatchConnectivityWorkoutSyncTransport: NSObject,
     }
 
     public func send(_ state: SharedWorkoutExecutionState) throws {
+        latestState = state
         guard WCSession.isSupported() else {
             throw WatchConnectivityWorkoutSyncError.unsupported
         }
@@ -77,6 +81,31 @@ public final class WatchConnectivityWorkoutSyncTransport: NSObject,
             throw WatchConnectivityWorkoutSyncError.invalidPayload
         }
         try session.updateApplicationContext(context)
+        if session.isReachable {
+            session.sendMessage(context, replyHandler: nil, errorHandler: nil)
+        }
+    }
+
+    public func sendMetrics(_ payload: V3WorkoutMetricSyncPayload) {
+        guard WCSession.isSupported(),
+              session.activationState == .activated else {
+            return
+        }
+
+        let message = payload.message
+        guard !message.isEmpty else { return }
+
+        if session.isReachable {
+            session.sendMessage(message, replyHandler: nil, errorHandler: nil)
+            return
+        }
+
+        let now = Date()
+        guard lastMetricsUserInfoSentAt.map({ now.timeIntervalSince($0) >= 5 }) ?? true else {
+            return
+        }
+        lastMetricsUserInfoSentAt = now
+        session.transferUserInfo(message)
     }
 }
 
@@ -91,6 +120,8 @@ extension WatchConnectivityWorkoutSyncTransport: WCSessionDelegate {
             self?.activationRequested = false
             if failed {
                 self?.core?.syncTransportDidBecomeUnavailable()
+            } else {
+                self?.resendLatestState()
             }
         }
     }
@@ -106,7 +137,24 @@ extension WatchConnectivityWorkoutSyncTransport: WCSessionDelegate {
         _ session: WCSession,
         didReceiveMessage message: [String: Any]
     ) {
+        if let payload = V3WorkoutMetricSyncPayload(message: message) {
+            Task { @MainActor [weak self] in
+                self?.onMetricsReceived?(payload)
+            }
+            return
+        }
         receive(message)
+    }
+
+    public nonisolated func session(
+        _ session: WCSession,
+        didReceiveUserInfo userInfo: [String: Any]
+    ) {
+        if let payload = V3WorkoutMetricSyncPayload(message: userInfo) {
+            Task { @MainActor [weak self] in
+                self?.onMetricsReceived?(payload)
+            }
+        }
     }
 
     public nonisolated func sessionReachabilityDidChange(_ session: WCSession) {
@@ -141,6 +189,15 @@ extension WatchConnectivityWorkoutSyncTransport: WCSessionDelegate {
         }
         Task { @MainActor [weak self] in
             self?.core?.receiveRemoteState(payload.state)
+        }
+    }
+
+    private func resendLatestState() {
+        guard let latestState else { return }
+        do {
+            try send(latestState)
+        } catch {
+            core?.syncTransportDidBecomeUnavailable()
         }
     }
 }

@@ -39,7 +39,6 @@ struct V3StageTrainingStage: Identifiable, Equatable {
 struct V3StageTrainingSummary: Equatable {
     let stageCount: Int
     let totalMinutes: Int
-    let bpm: BPM?
 
     var text: String {
         "\(stageCount) 个阶段 · 共 \(totalMinutes) 分钟"
@@ -110,11 +109,10 @@ struct V3StageTrainingConfiguration: Equatable {
     }
 
     var summary: V3StageTrainingSummary? {
-        guard let firstStage = stages.first else { return nil }
+        guard !stages.isEmpty else { return nil }
         return V3StageTrainingSummary(
             stageCount: stages.count,
-            totalMinutes: stages.reduce(0) { $0 + $1.minutes },
-            bpm: firstStage.bpm
+            totalMinutes: stages.reduce(0) { $0 + $1.minutes }
         )
     }
 }
@@ -127,10 +125,10 @@ struct V3StageTrainingHomeSection: View {
     let openSettings: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
                 Text("阶段步频训练")
-                    .font(.system(size: 19, weight: .semibold, design: .rounded))
+                    .font(.system(size: 22, weight: .semibold, design: .rounded))
                     .foregroundStyle(Theme.phoneText)
 
                 Spacer()
@@ -159,17 +157,30 @@ struct V3StageTrainingHomeSection: View {
             }
 
             if configuration.isEnabled, let summary = displayedSummary {
-                HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 8) {
                     Text(summary.text)
-                        .font(.system(size: 16, weight: .medium, design: .rounded))
+                        .font(.system(size: 19, weight: .medium, design: .rounded))
                         .foregroundStyle(Theme.phoneText.opacity(0.6))
                         .accessibilityIdentifier("stageTrainingSummary")
-
-                    Text("\(summary.bpm?.value ?? session.bpm.value) spm 起")
-                        .font(.system(size: 16, weight: .semibold, design: .rounded))
-                        .foregroundStyle(Theme.phoneText.opacity(0.75))
-                        .accessibilityIdentifier("stageTrainingHomeBPM")
                 }
+
+                VStack(spacing: 8) {
+                    ForEach(Array(configuration.stages.enumerated()), id: \.element.id) { index, stage in
+                        HStack {
+                            Text("阶段 \(index + 1)")
+                                .font(.system(size: 17, weight: .semibold, design: .rounded))
+
+                            Spacer()
+
+                            Text("\(stage.minutes) 分钟 · \(stage.bpm.value) spm")
+                                .font(.system(size: 17, weight: .medium, design: .rounded))
+                                .monospacedDigit()
+                        }
+                        .foregroundStyle(Theme.phoneText.opacity(0.72))
+                        .accessibilityIdentifier("stageTrainingHomeStage_\(index)")
+                    }
+                }
+                .padding(.top, 2)
             }
         }
         .padding(16)
@@ -179,19 +190,17 @@ struct V3StageTrainingHomeSection: View {
     private var displayedSummary: V3StageTrainingSummary? {
         if let snapshot = session.executionSnapshot,
            snapshot.mode == .stageTraining,
-           let firstStage = snapshot.stages.first {
+           !snapshot.stages.isEmpty {
             return V3StageTrainingSummary(
                 stageCount: snapshot.stages.count,
-                totalMinutes: snapshot.stages.reduce(0) { $0 + $1.minutes },
-                bpm: session.state == .idle ? firstStage.bpm : session.bpm
+                totalMinutes: snapshot.stages.reduce(0) { $0 + $1.minutes }
             )
         }
 
         guard let summary = configuration.summary else { return nil }
         return V3StageTrainingSummary(
             stageCount: summary.stageCount,
-            totalMinutes: summary.totalMinutes,
-            bpm: session.state == .idle ? summary.bpm : session.bpm
+            totalMinutes: summary.totalMinutes
         )
     }
 
@@ -245,13 +254,9 @@ struct V3StageTrainingSettingsView: View {
                     }
                     .padding(.vertical, 6)
 
-                    Text("每段只设置时长和步频。时长 1–120 分钟，步频 60–240 spm。")
-                        .font(.system(size: 16, weight: .regular, design: .rounded))
-                        .foregroundStyle(Theme.phoneText.opacity(0.58))
-
                     if let summary = configuration.summary {
                         Text(summary.text)
-                            .font(.system(size: 16, weight: .semibold, design: .rounded))
+                            .font(.system(size: 19, weight: .semibold, design: .rounded))
                             .foregroundStyle(Theme.phoneText.opacity(0.7))
                             .accessibilityIdentifier("stageTrainingSettingsSummary")
                     }
@@ -275,8 +280,10 @@ struct V3StageTrainingSettingsView: View {
                                 configuration.appendStage()
                             } label: {
                                 Label("添加阶段", systemImage: "plus.circle")
-                                    .font(.system(size: 17, weight: .medium, design: .rounded))
+                                    .font(.system(size: 20, weight: .semibold, design: .rounded))
                             }
+                            .foregroundStyle(.black)
+                            .tint(.black)
                             .accessibilityIdentifier("stageTrainingAddStageButton")
                         }
                     }
@@ -285,12 +292,15 @@ struct V3StageTrainingSettingsView: View {
                         Button("跑步预设") {
                             configuration.applyRunningPreset()
                         }
-                        .font(.system(size: 18, weight: .medium, design: .rounded))
+                        .font(.system(size: 21, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.black)
+                        .tint(.black)
                         .accessibilityIdentifier("stageTrainingRunningPresetButton")
                     }
                 }
             }
             .scrollContentBackground(.hidden)
+            .scrollIndicators(.hidden)
             .background(Theme.phoneBackground)
             .tint(Theme.accent)
             .toolbar {
@@ -298,7 +308,9 @@ struct V3StageTrainingSettingsView: View {
                     Button("完成") {
                         dismiss()
                     }
-                    .font(.system(size: 17, weight: .semibold, design: .rounded))
+                    .font(.system(size: 20, weight: .bold, design: .rounded))
+                    .foregroundStyle(.black)
+                    .tint(.black)
                     .accessibilityIdentifier("stageTrainingDoneButton")
                 }
             }
@@ -366,17 +378,51 @@ private struct V3StageTrainingStageRow: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 7) {
                 Text("阶段 \(index + 1)")
-                    .font(.system(size: 19, weight: .semibold, design: .rounded))
+                    .font(.system(size: 17, weight: .semibold, design: .rounded))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                     .accessibilityIdentifier("stageTrainingStageTitle_\(index)")
 
-                Spacer()
+                Spacer(minLength: 4)
+
+                TextField("10", text: $minutesText)
+                    .font(.system(size: 17, weight: .semibold, design: .rounded))
+                    .multilineTextAlignment(.center)
+                    .keyboardType(.numberPad)
+                    .focused($focusedField, equals: .minutes)
+                    .onChange(of: minutesText) { _, _ in updateStageIfValid() }
+                    .onSubmit { normalizeFields() }
+                    .frame(width: 44, height: 38)
+                    .background(Color.white.opacity(0.9), in: RoundedRectangle(cornerRadius: 8))
+                    .accessibilityLabel("阶段 \(index + 1) 时长")
+                    .accessibilityIdentifier("stageTrainingDurationField_\(index)")
+
+                Text("分钟")
+                    .font(.system(size: 15, weight: .medium, design: .rounded))
+                    .foregroundStyle(Theme.phoneText.opacity(0.6))
+
+                TextField("170", text: $bpmText)
+                    .font(.system(size: 17, weight: .semibold, design: .rounded))
+                    .multilineTextAlignment(.center)
+                    .keyboardType(.numberPad)
+                    .focused($focusedField, equals: .bpm)
+                    .onChange(of: bpmText) { _, _ in updateStageIfValid() }
+                    .onSubmit { normalizeFields() }
+                    .frame(width: 52, height: 38)
+                    .background(Color.white.opacity(0.9), in: RoundedRectangle(cornerRadius: 8))
+                    .accessibilityLabel("阶段 \(index + 1) 步频")
+                    .accessibilityIdentifier("stageTrainingBPMField_\(index)")
+
+                Text("spm")
+                    .font(.system(size: 14, weight: .medium, design: .rounded))
+                    .foregroundStyle(Theme.phoneText.opacity(0.6))
 
                 Button(role: .destructive, action: remove) {
                     Image(systemName: "trash")
-                        .frame(width: 32, height: 32)
+                        .frame(width: 28, height: 32)
                 }
                 .buttonStyle(.plain)
                 .disabled(!canDelete)
@@ -384,55 +430,9 @@ private struct V3StageTrainingStageRow: View {
                 .accessibilityIdentifier("stageTrainingRemoveStageButton_\(index)")
             }
 
-            VStack(alignment: .leading, spacing: 8) {
-                Text("时长")
-                    .font(.system(size: 15, weight: .semibold, design: .rounded))
-                    .foregroundStyle(Theme.phoneText.opacity(0.55))
-
-                HStack(spacing: 6) {
-                    TextField("10", text: $minutesText)
-                        .font(.system(size: 18, weight: .medium, design: .rounded))
-                        .keyboardType(.numberPad)
-                        .focused($focusedField, equals: .minutes)
-                        .onChange(of: minutesText) { _, _ in updateStageIfValid() }
-                        .onSubmit { normalizeFields() }
-                        .accessibilityLabel("阶段 \(index + 1) 时长")
-                        .accessibilityIdentifier("stageTrainingDurationField_\(index)")
-
-                    Text("分钟")
-                        .font(.system(size: 16, weight: .medium, design: .rounded))
-                        .foregroundStyle(Theme.phoneText.opacity(0.55))
-                }
-                .padding(.leading, 12)
-                .frame(height: 46)
-                .background(Color.white.opacity(0.9), in: RoundedRectangle(cornerRadius: 9))
-
-                Text("步频")
-                    .font(.system(size: 15, weight: .semibold, design: .rounded))
-                    .foregroundStyle(Theme.phoneText.opacity(0.55))
-
-                HStack(spacing: 6) {
-                    TextField("170", text: $bpmText)
-                        .font(.system(size: 18, weight: .medium, design: .rounded))
-                        .keyboardType(.numberPad)
-                        .focused($focusedField, equals: .bpm)
-                        .onChange(of: bpmText) { _, _ in updateStageIfValid() }
-                        .onSubmit { normalizeFields() }
-                        .accessibilityLabel("阶段 \(index + 1) 步频")
-                        .accessibilityIdentifier("stageTrainingBPMField_\(index)")
-
-                    Text("spm")
-                        .font(.system(size: 16, weight: .medium, design: .rounded))
-                        .foregroundStyle(Theme.phoneText.opacity(0.55))
-                }
-                .padding(.leading, 12)
-                .frame(height: 46)
-                .background(Color.white.opacity(0.9), in: RoundedRectangle(cornerRadius: 9))
-            }
-
             if hasInvalidText {
                 Text("请输入 1–120 分钟、\(BPM.minimum)–\(BPM.maximum) spm")
-                    .font(.system(size: 15, weight: .medium, design: .rounded))
+                    .font(.system(size: 16, weight: .medium, design: .rounded))
                     .foregroundStyle(.red)
                     .accessibilityIdentifier("stageTrainingValidationMessage_\(index)")
             }
@@ -476,295 +476,5 @@ private struct V3StageTrainingStageRow: View {
         bpmText = String(bpm.value)
         stage.minutes = minutes
         stage.bpm = bpm
-    }
-}
-
-// MARK: - Execution
-
-struct V3StageTrainingWorkoutView: View {
-    let session: MetronomeSession
-    let metricsPresentation: V3WorkoutMetricsPresentation
-    let workoutCoordinator: SharedWorkoutSessionCoordinator
-    let refreshMetrics: @MainActor () async -> Void
-    let onStartRequested: (() -> Void)?
-
-    init(
-        session: MetronomeSession,
-        metricsPresentation: V3WorkoutMetricsPresentation = V3WorkoutMetricsPresentation(
-            metrics: V3WorkoutMetrics()
-        ),
-        workoutCoordinator: SharedWorkoutSessionCoordinator,
-        refreshMetrics: @escaping @MainActor () async -> Void = {},
-        onStartRequested: (() -> Void)? = nil
-    ) {
-        self.session = session
-        self.metricsPresentation = metricsPresentation
-        self.workoutCoordinator = workoutCoordinator
-        self.refreshMetrics = refreshMetrics
-        self.onStartRequested = onStartRequested
-    }
-
-    var body: some View {
-        AdaptiveLayoutReader(referenceWidth: 393) { adapt in
-            ZStack {
-                Theme.phoneBackground.ignoresSafeArea()
-
-                VStack(spacing: adapt(22)) {
-                    Text("阶段步频训练")
-                        .font(.system(size: adapt(14), weight: .semibold, design: .rounded))
-                        .foregroundStyle(Theme.phoneText.opacity(0.58))
-                        .accessibilityIdentifier("stageTrainingWorkoutTitle")
-
-                    Spacer(minLength: 0)
-
-                    bpmDisplay(adapt: adapt)
-
-                    if session.state != .idle {
-                        V3WorkoutMetricsGridView(presentation: metricsPresentation)
-                            .accessibilityIdentifier("stageTrainingMetricsGrid")
-                    }
-
-                    if session.state == .idle {
-                        startControl(adapt: adapt)
-                    } else if session.completionDecision != nil,
-                              workoutCoordinator.shouldShowCompletionDecisionLocally {
-                        V3StageTrainingCompletionDecisionView(
-                            continueWorkout: { resolve(.continueWorkout) },
-                            finishAndSave: { resolve(.finishAndSave) }
-                        )
-                    } else {
-                        activeControls(adapt: adapt)
-                    }
-
-                    Spacer(minLength: 0)
-                }
-                .padding(.horizontal, adapt(26))
-                .padding(.vertical, adapt(18))
-            }
-        }
-        .task(id: session.state) {
-            guard session.state == .playing else { return }
-            while !Task.isCancelled, session.state == .playing {
-                workoutCoordinator.refresh()
-                await refreshMetrics()
-                try? await Task.sleep(for: .seconds(1))
-            }
-        }
-        .confirmationDialog(
-            "结束本次运动？",
-            isPresented: Binding(
-                get: { workoutCoordinator.isEndConfirmationPresented },
-                set: { if !$0 { workoutCoordinator.cancelEnd() } }
-            ),
-            titleVisibility: .visible
-        ) {
-            Button("结束并保存", role: .destructive, action: endWorkout)
-            Button("取消", role: .cancel) {}
-        }
-    }
-
-    private func bpmDisplay(adapt: AdaptiveLayout) -> some View {
-        VStack(spacing: adapt(2)) {
-            HStack(alignment: .lastTextBaseline, spacing: adapt(6)) {
-                Text("\(session.bpm.value)")
-                    .font(.system(size: adapt(72), weight: .bold, design: .rounded))
-                    .foregroundStyle(Theme.phoneText)
-                    .monospacedDigit()
-                    .accessibilityIdentifier("stageTrainingBPMValue")
-
-                Text("spm")
-                    .font(.system(size: adapt(18), weight: .semibold, design: .rounded))
-                    .foregroundStyle(Theme.phoneText.opacity(0.58))
-            }
-
-            TimelineView(.periodic(from: .now, by: 1)) { _ in
-                Text(formattedDuration(session.executionDurationSeconds))
-                    .font(.system(size: adapt(28), weight: .semibold, design: .rounded))
-                    .foregroundStyle(Theme.phoneText)
-                    .monospacedDigit()
-                    .accessibilityIdentifier("stageTrainingElapsedTime")
-            }
-        }
-    }
-
-    private func startControl(adapt: AdaptiveLayout) -> some View {
-        Button {
-            if let onStartRequested {
-                onStartRequested()
-            } else {
-                session.startWorkout()
-            }
-        } label: {
-            Text("开始")
-                .font(.system(size: adapt(18), weight: .semibold, design: .rounded))
-                .foregroundStyle(Theme.onAccent)
-                .frame(maxWidth: .infinity)
-                .frame(height: adapt(54))
-                .background(Theme.accent, in: Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("stageTrainingStartButton")
-    }
-
-    @ViewBuilder
-    private func activeControls(adapt: AdaptiveLayout) -> some View {
-        VStack(spacing: adapt(14)) {
-            if session.state == .paused {
-                VStack(spacing: adapt(12)) {
-                    Text("仅本段")
-                        .font(.system(size: adapt(15), weight: .semibold, design: .rounded))
-                        .foregroundStyle(Theme.accent)
-                        .accessibilityIdentifier("stageTrainingOnlyThisStage")
-
-                    HStack(spacing: adapt(20)) {
-                        cadenceButton(
-                            systemName: "minus",
-                            label: "减少 spm",
-                            identifier: "stageTrainingBPMDecreaseButton",
-                            adapt: adapt,
-                            action: { setWorkoutBPM(session.bpm.value - 1) }
-                        )
-
-                        cadenceButton(
-                            systemName: "plus",
-                            label: "增加 spm",
-                            identifier: "stageTrainingBPMIncreaseButton",
-                            adapt: adapt,
-                            action: { setWorkoutBPM(session.bpm.value + 1) }
-                        )
-                    }
-                }
-            }
-
-            HStack(spacing: adapt(12)) {
-                actionButton(
-                    title: session.state == .playing ? "暂停" : "继续",
-                    identifier: session.state == .playing
-                        ? "stageTrainingPauseButton"
-                        : "stageTrainingResumeButton",
-                    background: Theme.accent,
-                    foreground: Theme.onAccent,
-                    adapt: adapt,
-                    action: togglePlayback
-                )
-
-                actionButton(
-                    title: "结束",
-                    identifier: "stageTrainingEndButton",
-                    background: Theme.secondaryButton,
-                    foreground: Theme.onSecondaryButton,
-                    adapt: adapt,
-                    action: workoutCoordinator.requestEnd
-                )
-            }
-
-            HStack(spacing: adapt(7)) {
-                Circle()
-                    .fill(Theme.accent)
-                    .frame(width: adapt(8), height: adapt(8))
-                Circle()
-                    .fill(Theme.phoneText.opacity(0.22))
-                    .frame(width: adapt(8), height: adapt(8))
-            }
-            .accessibilityHidden(true)
-        }
-    }
-
-    private func cadenceButton(
-        systemName: String,
-        label: String,
-        identifier: String,
-        adapt: AdaptiveLayout,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            Image(systemName: systemName)
-                .font(.system(size: adapt(22), weight: .bold))
-                .foregroundStyle(Theme.onAccent)
-                .frame(width: adapt(58), height: adapt(58))
-                .background(Theme.accent, in: Circle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
-        .accessibilityIdentifier(identifier)
-    }
-
-    private func actionButton(
-        title: String,
-        identifier: String,
-        background: Color,
-        foreground: Color,
-        adapt: AdaptiveLayout,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.system(size: adapt(18), weight: .semibold, design: .rounded))
-                .foregroundStyle(foreground)
-                .frame(maxWidth: .infinity)
-                .frame(height: adapt(54))
-                .background(background, in: Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier(identifier)
-    }
-
-    private func togglePlayback() {
-        if session.state == .playing {
-            workoutCoordinator.pause()
-        } else {
-            workoutCoordinator.resume()
-        }
-    }
-
-    private func endWorkout() {
-        _ = workoutCoordinator.confirmEnd()
-    }
-
-    private func resolve(_ action: WorkoutCompletionAction) {
-        workoutCoordinator.resolveCompletion(action)
-    }
-
-    private func setWorkoutBPM(_ value: Int) {
-        let clamped = max(BPM.fixedCadenceMinimum, min(BPM.maximum, value))
-        guard let bpm = BPM(clamped) else { return }
-        workoutCoordinator.adjustPausedBPM(bpm)
-    }
-
-    private func formattedDuration(_ duration: TimeInterval) -> String {
-        let seconds = max(0, Int(duration))
-        return String(format: "%02d:%02d", seconds / 60, seconds % 60)
-    }
-}
-
-struct V3StageTrainingCompletionDecisionView: View {
-    let continueWorkout: () -> Void
-    let finishAndSave: () -> Void
-
-    var body: some View {
-        VStack(spacing: 14) {
-            Text("阶段训练已完成")
-                .font(.system(size: 20, weight: .bold, design: .rounded))
-                .foregroundStyle(Theme.phoneText)
-                .accessibilityIdentifier("stageTrainingCompletedTitle")
-
-            Text("要继续运动吗？")
-                .font(.system(size: 15, weight: .medium, design: .rounded))
-                .foregroundStyle(Theme.phoneText.opacity(0.62))
-
-            Button("继续运动", action: continueWorkout)
-                .buttonStyle(.borderedProminent)
-                .tint(Theme.accent)
-                .foregroundStyle(Theme.onAccent)
-                .accessibilityIdentifier("stageTrainingContinueButton")
-
-            Button("结束并保存", action: finishAndSave)
-                .buttonStyle(.bordered)
-                .tint(Theme.phoneText)
-                .accessibilityIdentifier("stageTrainingFinishAndSaveButton")
-        }
-        .padding(18)
-        .frame(maxWidth: .infinity)
-        .background(Color.black.opacity(0.05), in: RoundedRectangle(cornerRadius: 18))
     }
 }

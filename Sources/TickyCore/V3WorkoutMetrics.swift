@@ -26,6 +26,81 @@ public struct V3WorkoutMetrics: Codable, Equatable, Sendable {
     }
 }
 
+public struct V3WorkoutMetricSyncPayload: Equatable, Sendable {
+    public static let schemaVersion = 1
+
+    private enum Key {
+        static let schemaVersion = "workoutMetricSchemaVersion"
+        static let payload = "workoutMetricPayload"
+    }
+
+    public let sessionID: UUID
+    public let metrics: V3WorkoutMetrics
+    public let updatedAt: Date
+
+    public init(
+        sessionID: UUID,
+        metrics: V3WorkoutMetrics,
+        updatedAt: Date = Date()
+    ) {
+        self.sessionID = sessionID
+        self.metrics = metrics
+        self.updatedAt = updatedAt
+    }
+
+    public init?(message: [String: Any]) {
+        guard
+            Self.intValue(from: message[Key.schemaVersion]) == Self.schemaVersion,
+            let data = message[Key.payload] as? Data
+        else {
+            return nil
+        }
+
+        struct Stamp: Codable {
+            let sessionID: UUID
+            let metrics: V3WorkoutMetrics
+            let updatedAt: Date
+        }
+
+        guard let stamp = try? JSONDecoder().decode(Stamp.self, from: data) else {
+            return nil
+        }
+        self.sessionID = stamp.sessionID
+        self.metrics = stamp.metrics
+        self.updatedAt = stamp.updatedAt
+    }
+
+    public var message: [String: Any] {
+        struct Stamp: Codable {
+            let sessionID: UUID
+            let metrics: V3WorkoutMetrics
+            let updatedAt: Date
+        }
+
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        guard let data = try? encoder.encode(
+            Stamp(sessionID: sessionID, metrics: metrics, updatedAt: updatedAt)
+        ) else {
+            return [:]
+        }
+        return [
+            Key.schemaVersion: Self.schemaVersion,
+            Key.payload: data,
+        ]
+    }
+
+    private static func intValue(from value: Any?) -> Int? {
+        if let value = value as? Int { return value }
+        if let number = value as? NSNumber {
+            let intValue = number.intValue
+            guard Double(intValue) == number.doubleValue else { return nil }
+            return intValue
+        }
+        return nil
+    }
+}
+
 public struct V3WorkoutMetricCell: Identifiable, Equatable, Sendable {
     public let id: V3WorkoutMetricID
     public let value: String
@@ -199,6 +274,7 @@ public protocol V3WorkoutHealthAdapting: AnyObject {
     func requestAuthorization() async -> V3WorkoutHealthAuthorization
     func startWorkout(at startDate: Date) async -> Bool
     func currentMetrics() async -> V3WorkoutMetrics
+    func discardWorkout()
     func writeWorkout(_ workout: V3WorkoutHealthWriteback) async -> V3WorkoutHealthWriteResult
 }
 

@@ -14,6 +14,7 @@ struct MetronomeView: View {
     @State private var standbyPage = WatchTwoPage.first
     @State private var workoutPage = WatchTwoPage.first
     @State private var countdownSeconds: Int? = nil
+    @State private var countdownRemaining: TimeInterval? = nil
     @State private var showingSessionTimer = false
     @State private var showingSavedToast = false
 
@@ -151,18 +152,22 @@ struct MetronomeView: View {
         .task(id: workoutCoordinator.countdownDeadline) {
             guard let deadline = workoutCoordinator.countdownDeadline else {
                 countdownSeconds = nil
+                countdownRemaining = nil
                 return
             }
 
             while !Task.isCancelled {
-                let remaining = Int(ceil(deadline.timeIntervalSinceNow))
-                countdownSeconds = max(1, remaining)
-                guard deadline.timeIntervalSinceNow > 0 else {
+                let remaining = deadline.timeIntervalSinceNow
+                guard remaining > 0 else {
                     countdownSeconds = nil
+                    countdownRemaining = nil
                     _ = workoutCoordinator.finishCountdown()
                     return
                 }
-                try? await Task.sleep(for: .milliseconds(200))
+
+                countdownRemaining = remaining
+                countdownSeconds = max(1, Int(ceil(remaining)))
+                try? await Task.sleep(for: .milliseconds(150))
             }
         }
         .onChange(of: session.state) { oldState, newState in
@@ -199,8 +204,8 @@ struct MetronomeView: View {
 
     @ViewBuilder
     private func content(adapt: AdaptiveLayout) -> some View {
-        if let countdownSeconds {
-            countdownView(seconds: countdownSeconds, adapt: adapt)
+        if let countdownRemaining {
+            countdownView(remaining: countdownRemaining, adapt: adapt)
         } else if let decision = session.completionDecision {
             completionDecisionView(decision, adapt: adapt)
         } else if let error = session.error {
@@ -237,10 +242,12 @@ struct MetronomeView: View {
                         .minimumScaleFactor(0.55)
                         .allowsTightening(true)
                         .layoutPriority(1)
-                    Text("spm 起")
+                    Text("spm")
                         .font(.system(size: adapt(11), design: .rounded))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
+                        .layoutPriority(2)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
                 .frame(maxWidth: .infinity)
                 .accessibilityElement(children: .combine)
@@ -258,6 +265,8 @@ struct MetronomeView: View {
                         .font(.system(size: adapt(11), design: .rounded))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
+                        .layoutPriority(2)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
                 .frame(maxWidth: .infinity)
 
@@ -397,8 +406,8 @@ struct MetronomeView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .padding(.horizontal, adapt(9))
-            .padding(.top, adapt(2))
-            .padding(.bottom, adapt(23))
+            .padding(.top, adapt(20))
+            .padding(.bottom, adapt(20))
         }
         .accessibilityIdentifier("workoutDataPage")
     }
@@ -406,20 +415,28 @@ struct MetronomeView: View {
     private func workoutControlPage(adapt: AdaptiveLayout) -> some View {
         VStack(spacing: adapt(5)) {
             Text(session.state == .playing ? "运动中" : "已暂停")
-                .font(.system(size: adapt(11), weight: .semibold, design: .rounded))
+                .font(.system(size: adapt(15), weight: .semibold, design: .rounded))
                 .foregroundStyle(Theme.accent)
+                .lineLimit(1)
 
             Spacer(minLength: 0)
 
             HStack(alignment: .lastTextBaseline, spacing: adapt(3)) {
                 Text(session.bpm.value, format: .number)
-                    .font(.system(size: adapt(44), weight: .bold, design: .rounded))
-                    .minimumScaleFactor(0.72)
+                    .font(.system(size: adapt(52), weight: .bold, design: .rounded))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.55)
+                    .allowsTightening(true)
+                    .layoutPriority(1)
                     .accessibilityIdentifier("workoutCurrentSPM")
                 Text("spm")
                     .font(.system(size: adapt(10), design: .rounded))
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .layoutPriority(2)
+                    .fixedSize(horizontal: true, vertical: false)
             }
+            .frame(maxWidth: .infinity)
 
             Text(crownHint)
                 .font(.system(size: adapt(9), design: .rounded))
@@ -472,9 +489,9 @@ struct MetronomeView: View {
         return "旋转表冠调速"
     }
 
-    private func countdownView(seconds: Int, adapt: AdaptiveLayout) -> some View {
-        let remaining = max(1, seconds)
-        let progress = CGFloat(4 - remaining) / 3.0
+    private func countdownView(remaining: TimeInterval, adapt: AdaptiveLayout) -> some View {
+        let displaySeconds = max(1, Int(ceil(remaining)))
+        let progress = CGFloat(max(0, min(1, remaining / 3)))
 
         return VStack {
             Spacer(minLength: 0)
@@ -486,13 +503,14 @@ struct MetronomeView: View {
                     .trim(from: 0, to: progress)
                     .stroke(Theme.accent, style: StrokeStyle(lineWidth: adapt(7), lineCap: .round))
                     .rotationEffect(.degrees(-90))
-                Text(remaining, format: .number)
+                    .animation(.linear(duration: 0.15), value: progress)
+                Text(displaySeconds, format: .number)
                     .font(.system(size: adapt(52), weight: .bold, design: .rounded))
                     .contentTransition(.numericText())
             }
             .frame(width: adapt(112), height: adapt(112))
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(remaining) 秒倒计时")
+            .accessibilityLabel("\(displaySeconds) 秒倒计时")
 
             Spacer(minLength: 0)
         }
@@ -723,48 +741,51 @@ private struct WatchTwoPagePager<First: View, Second: View>: View {
 
     var body: some View {
         GeometryReader { geometry in
-            ZStack(alignment: .bottom) {
-                HStack(spacing: 0) {
-                    first
-                        .frame(width: geometry.size.width, height: geometry.size.height)
-                    second
-                        .frame(width: geometry.size.width, height: geometry.size.height)
-                }
-                .offset(x: -CGFloat(page.rawValue) * geometry.size.width)
-                .simultaneousGesture(
-                    DragGesture(minimumDistance: 18)
-                        .onEnded { value in
-                            guard abs(value.translation.width) > abs(value.translation.height),
-                                  abs(value.translation.width) > 24 else {
-                                return
-                            }
-
-                            let targetRawValue = value.translation.width < 0
-                                ? min(page.rawValue + 1, WatchTwoPage.second.rawValue)
-                                : max(page.rawValue - 1, WatchTwoPage.first.rawValue)
-                            guard let target = WatchTwoPage(rawValue: targetRawValue),
-                                  target != page else {
-                                return
-                            }
-                            withAnimation(.easeOut(duration: 0.18)) {
-                                page = target
-                            }
-                        }
-                )
-
-                HStack(spacing: 5) {
-                    ForEach(0..<2, id: \.self) { index in
-                        Circle()
-                            .fill(index == page.rawValue ? Theme.accent : Color.white.opacity(0.28))
-                            .frame(width: 6, height: 6)
+            Color.clear
+                .frame(width: geometry.size.width, height: geometry.size.height)
+                .overlay(alignment: .leading) {
+                    HStack(spacing: 0) {
+                        first
+                            .frame(width: geometry.size.width, height: geometry.size.height)
+                        second
+                            .frame(width: geometry.size.width, height: geometry.size.height)
                     }
+                    .offset(x: -CGFloat(page.rawValue) * geometry.size.width)
+                    .simultaneousGesture(
+                        DragGesture(minimumDistance: 18)
+                            .onEnded { value in
+                                guard abs(value.translation.width) > abs(value.translation.height),
+                                      abs(value.translation.width) > 24 else {
+                                    return
+                                }
+
+                                let targetRawValue = value.translation.width < 0
+                                    ? min(page.rawValue + 1, WatchTwoPage.second.rawValue)
+                                    : max(page.rawValue - 1, WatchTwoPage.first.rawValue)
+                                guard let target = WatchTwoPage(rawValue: targetRawValue),
+                                      target != page else {
+                                    return
+                                }
+                                withAnimation(.easeOut(duration: 0.18)) {
+                                    page = target
+                                }
+                            }
+                    )
                 }
-                .frame(maxWidth: .infinity, alignment: .center)
-                .padding(.bottom, 3)
-                .allowsHitTesting(false)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("第 \(page.rawValue + 1) 页，共 2 页")
-            }
+                .overlay(alignment: .bottom) {
+                    HStack(spacing: 5) {
+                        ForEach(0..<2, id: \.self) { index in
+                            Circle()
+                                .fill(index == page.rawValue ? Theme.accent : Color.white.opacity(0.28))
+                                .frame(width: 6, height: 6)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .padding(.bottom, 3)
+                    .allowsHitTesting(false)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("第 \(page.rawValue + 1) 页，共 2 页")
+                }
             .clipped()
         }
     }

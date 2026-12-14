@@ -26,15 +26,16 @@ struct V3WatchWorkoutMetricsView: View {
         VStack(alignment: .leading, spacing: adapt(2)) {
             HStack(alignment: .firstTextBaseline, spacing: adapt(2)) {
                 Text(cell.value)
-                    .font(.system(size: adapt(27), weight: .semibold, design: .rounded))
+                    .font(.system(size: adapt(30), weight: .semibold, design: .rounded))
                     .foregroundStyle(.white)
                     .monospacedDigit()
                     .lineLimit(1)
-                    .minimumScaleFactor(0.6)
+                    .minimumScaleFactor(0.55)
                     .allowsTightening(true)
+                    .layoutPriority(1)
 
                 Text(cell.unit)
-                    .font(.system(size: adapt(10), weight: .medium, design: .rounded))
+                    .font(.system(size: adapt(9), design: .rounded))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
@@ -46,7 +47,7 @@ struct V3WatchWorkoutMetricsView: View {
                 }
                 Text(cell.name)
             }
-            .font(.system(size: adapt(11), weight: .medium, design: .rounded))
+            .font(.system(size: adapt(9), design: .rounded))
             .foregroundStyle(.secondary)
             .lineLimit(1)
             .minimumScaleFactor(0.75)

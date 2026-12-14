@@ -50,7 +50,6 @@ final class V3StageTrainingUITests: XCTestCase {
         let homeSummary = app.staticTexts["stageTrainingSummary"]
         XCTAssertTrue(homeSummary.waitForExistence(timeout: 3))
         XCTAssertEqual(homeSummary.label, "3 个阶段 · 共 50 分钟")
-        XCTAssertEqual(app.staticTexts["stageTrainingHomeBPM"].label, "170 spm 起")
 
         let startButton = app.buttons["stageTrainingStartButton"]
         XCTAssertTrue(startButton.waitForExistence(timeout: 4))

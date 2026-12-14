@@ -258,6 +258,158 @@ final class SharedWorkoutSessionCoordinatorTests: XCTestCase {
         XCTAssertEqual(session.state, .playing)
     }
 
+    func test再次开始会放弃未结束本机运动且不保存() throws {
+        let clock = CoordinatorClock(date: date(550))
+        let session = makeSession(clock: clock)
+        XCTAssertTrue(session.configureFixedCadence(
+            bpm: try XCTUnwrap(BPM(180)),
+            singleStageTimer: .off
+        ))
+        let snapshot = try XCTUnwrap(session.makeExecutionSnapshot())
+        let core = SharedWorkoutSyncCore(
+            localDevice: phoneIdentity,
+            transport: InMemoryCoordinatorTransport(),
+            clock: clock
+        )
+        let coordinator = SharedWorkoutSessionCoordinator(
+            core: core,
+            session: session,
+            localDevice: phoneIdentity
+        )
+        var records: [WorkoutRecord] = []
+        session.onWorkoutRecordCreated = { records.append($0) }
+
+        XCTAssertEqual(coordinator.beginIPhoneWorkout(using: snapshot), .started)
+        let abandonedSessionID = try XCTUnwrap(core.state?.session.id)
+        clock.advance(by: 3)
+        XCTAssertTrue(coordinator.finishCountdown())
+        clock.advance(by: 5)
+        XCTAssertEqual(session.state, .playing)
+
+        XCTAssertEqual(coordinator.beginIPhoneWorkout(using: snapshot), .started)
+        XCTAssertNotEqual(core.state?.session.id, abandonedSessionID)
+        XCTAssertEqual(core.state?.phase, .countdown)
+        XCTAssertEqual(session.state, .idle)
+        XCTAssertTrue(records.isEmpty)
+    }
+
+    func test手机先开始时Watch加入只镜像状态不播放音频() throws {
+        let clock = CoordinatorClock(date: date(600))
+        let phoneAudio = CoordinatorAudioSpy()
+        let watchAudio = CoordinatorAudioSpy()
+        let phoneSession = makeSession(clock: clock, audio: phoneAudio)
+        let watchSession = makeSession(clock: clock, audio: watchAudio)
+        let phoneTransport = InMemoryCoordinatorTransport()
+        let watchTransport = InMemoryCoordinatorTransport()
+        phoneTransport.peer = watchTransport
+        watchTransport.peer = phoneTransport
+        let phoneCore = SharedWorkoutSyncCore(
+            localDevice: phoneIdentity,
+            transport: phoneTransport,
+            clock: clock
+        )
+        let watchCore = SharedWorkoutSyncCore(
+            localDevice: watchIdentity,
+            transport: watchTransport,
+            clock: clock
+        )
+        phoneTransport.receiver = phoneCore
+        watchTransport.receiver = watchCore
+        let phoneCoordinator = SharedWorkoutSessionCoordinator(
+            core: phoneCore,
+            session: phoneSession,
+            localDevice: phoneIdentity
+        )
+        let watchCoordinator = SharedWorkoutSessionCoordinator(
+            core: watchCore,
+            session: watchSession,
+            localDevice: watchIdentity
+        )
+
+        XCTAssertEqual(
+            phoneCoordinator.beginIPhoneWorkout(
+                using: makeFixedSnapshot(bpm: 180, at: clock.now())
+            ),
+            .started
+        )
+        clock.advance(by: 3)
+        XCTAssertTrue(phoneCoordinator.finishCountdown())
+        clock.advance(by: 5)
+
+        XCTAssertEqual(phoneAudio.startCount, 1)
+        XCTAssertEqual(watchAudio.startCount, 0)
+        XCTAssertEqual(phoneSession.state, .playing)
+        XCTAssertEqual(watchCore.state?.phase, .playing)
+        XCTAssertEqual(watchCoordinator.core.state?.phase, .playing)
+        XCTAssertEqual(watchSession.state, .playing)
+        XCTAssertEqual(watchCore.currentElapsed(at: clock.now()), 5)
+        XCTAssertEqual(phoneCoordinator.core.currentElapsed(at: clock.now()), 5)
+    }
+
+    func test手机新开始会替换Watch旧运动并接管音频() throws {
+        let clock = CoordinatorClock(date: date(700))
+        let phoneAudio = CoordinatorAudioSpy()
+        let watchAudio = CoordinatorAudioSpy()
+        let phoneSession = makeSession(clock: clock, audio: phoneAudio)
+        let watchSession = makeSession(clock: clock, audio: watchAudio)
+        let phoneTransport = InMemoryCoordinatorTransport()
+        let watchTransport = InMemoryCoordinatorTransport()
+        phoneTransport.peer = watchTransport
+        watchTransport.peer = phoneTransport
+        let phoneCore = SharedWorkoutSyncCore(
+            localDevice: phoneIdentity,
+            transport: phoneTransport,
+            clock: clock
+        )
+        let watchCore = SharedWorkoutSyncCore(
+            localDevice: watchIdentity,
+            transport: watchTransport,
+            clock: clock
+        )
+        phoneTransport.receiver = phoneCore
+        watchTransport.receiver = watchCore
+        let phoneCoordinator = SharedWorkoutSessionCoordinator(
+            core: phoneCore,
+            session: phoneSession,
+            localDevice: phoneIdentity
+        )
+        let watchCoordinator = SharedWorkoutSessionCoordinator(
+            core: watchCore,
+            session: watchSession,
+            localDevice: watchIdentity
+        )
+        var abandonedWatchWorkoutCount = 0
+        watchCoordinator.onLocalWorkoutAbandoned = {
+            abandonedWatchWorkoutCount += 1
+        }
+
+        XCTAssertEqual(
+            watchCoordinator.beginWatchWorkout(
+                using: makeFixedSnapshot(bpm: 175, at: clock.now())
+            ),
+            .started
+        )
+        clock.advance(by: 3)
+        XCTAssertTrue(watchCoordinator.finishCountdown())
+        clock.advance(by: 20)
+
+        XCTAssertEqual(
+            phoneCoordinator.beginIPhoneWorkout(
+                using: makeFixedSnapshot(bpm: 180, at: clock.now())
+            ),
+            .started
+        )
+        clock.advance(by: 3)
+        XCTAssertTrue(phoneCoordinator.finishCountdown())
+
+        XCTAssertEqual(watchAudio.startCount, 1)
+        XCTAssertEqual(phoneAudio.startCount, 1)
+        XCTAssertEqual(abandonedWatchWorkoutCount, 1)
+        XCTAssertEqual(phoneSession.state, .playing)
+        XCTAssertEqual(watchSession.state, .playing)
+        XCTAssertEqual(phoneCoordinator.core.currentElapsed(at: clock.now()), 0)
+    }
+
     private var phoneIdentity: SharedWorkoutDeviceIdentity {
         SharedWorkoutDeviceIdentity(role: .iPhone, sourceID: "phone")
     }
@@ -266,9 +418,12 @@ final class SharedWorkoutSessionCoordinatorTests: XCTestCase {
         SharedWorkoutDeviceIdentity(role: .watch, sourceID: "watch")
     }
 
-    private func makeSession(clock: CoordinatorClock) -> MetronomeSession {
+    private func makeSession(
+        clock: CoordinatorClock,
+        audio: CoordinatorAudioSpy = CoordinatorAudioSpy()
+    ) -> MetronomeSession {
         MetronomeSession(
-            audioPlaybackService: CoordinatorAudioSpy(),
+            audioPlaybackService: audio,
             bpmStorage: CoordinatorBPMStorage(),
             clock: clock
         )
@@ -331,8 +486,11 @@ private final class CoordinatorClock: MetronomeSessionClock {
 
 private final class CoordinatorAudioSpy: AudioPlaybackService {
     var onAudioRouteFailure: (() -> Void)?
+    private(set) var startCount = 0
 
-    func start(bpm: BPM) throws {}
+    func start(bpm: BPM) throws {
+        startCount += 1
+    }
     func changeBPM(to bpm: BPM) throws {}
     func pause() throws {}
     func resume() throws {}

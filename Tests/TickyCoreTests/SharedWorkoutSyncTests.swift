@@ -111,7 +111,7 @@ final class SharedWorkoutSyncTests: XCTestCase {
         XCTAssertEqual(phone.state?.session.id, watch.state?.session.id)
     }
 
-    func testiPhone待机时接管Watch运动且不二次倒计时或计时() throws {
+    func testiPhone新开始会替换旧Watch运动而非接管() throws {
         let phoneTransport = InMemoryWorkoutTransport()
         let watchTransport = InMemoryWorkoutTransport()
         let clock = MutableWorkoutSyncClock(date: date(200))
@@ -147,16 +147,15 @@ final class SharedWorkoutSyncTests: XCTestCase {
         let outcome = phone.beginIPhoneWorkout(
             using: makeFixedSnapshot(bpm: 200, at: clock.now().timeIntervalSince1970)
         )
-        XCTAssertEqual(outcome, .adoptedWatchWorkout)
-        let adopted = try XCTUnwrap(phone.state)
-        XCTAssertEqual(adopted.session.id, watchSessionID)
-        XCTAssertEqual(adopted.phase, .playing)
-        XCTAssertEqual(adopted.elapsed(at: clock.now()), 20)
-        XCTAssertEqual(adopted.executionSnapshot.initialBPM, BPM(175))
-        XCTAssertEqual(adopted.startsAt, date(203))
-        XCTAssertTrue(adopted.shouldWriteHealthKit(on: watchIdentity))
-        XCTAssertFalse(adopted.shouldWriteHealthKit(on: iPhoneIdentity))
-        XCTAssertEqual(phoneEvents, [.adoptedWatchWorkout])
+        XCTAssertEqual(outcome, .started)
+        let started = try XCTUnwrap(phone.state)
+        XCTAssertNotEqual(started.session.id, watchSessionID)
+        XCTAssertEqual(started.phase, .countdown)
+        XCTAssertEqual(started.executionSnapshot.initialBPM, BPM(200))
+        XCTAssertNil(started.startsAt)
+        XCTAssertTrue(started.shouldWriteHealthKit(on: iPhoneIdentity))
+        XCTAssertFalse(started.shouldWriteHealthKit(on: watchIdentity))
+        XCTAssertEqual(phoneEvents, [.countdown(deadline: date(226))])
     }
 
     func test同一运动只产生一条WorkoutRecord且Watch记录同步到iPhone() throws {
@@ -255,11 +254,12 @@ final class SharedWorkoutSyncTests: XCTestCase {
             phone.beginIPhoneWorkout(
                 using: makeFixedSnapshot(bpm: 190, at: 420)
             ),
-            .adoptedWatchWorkout
+            .started
         )
-        let adopted = try XCTUnwrap(phone.state)
-        XCTAssertTrue(adopted.shouldWriteHealthKit(on: watchIdentity))
-        XCTAssertFalse(adopted.shouldWriteHealthKit(on: iPhoneIdentity))
+        let started = try XCTUnwrap(phone.state)
+        XCTAssertNotEqual(started.session.id, watchDriven.session.id)
+        XCTAssertTrue(started.shouldWriteHealthKit(on: iPhoneIdentity))
+        XCTAssertFalse(started.shouldWriteHealthKit(on: watchIdentity))
     }
 
     private var iPhoneIdentity: SharedWorkoutDeviceIdentity {

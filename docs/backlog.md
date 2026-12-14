@@ -19,3 +19,9 @@ MVP 不做的、留到二期的事，集中记在这里，避免遗忘。按「�
 - **二期内容**：Watch 播放中平滑切换到最新 BPM；暂停中收到新 BPM 后，继续时采用新 BPM。
 - **验收要点**：连续快速修改只以最新值为准；切换时不补拍、不重叠、无明显停顿或累计漂移，并覆盖垂腕熄屏及 A/B 类设备真机测试。
 - **技术风险**：需要取消已预排但尚未播放的节拍，选择安全切换点并重新进行样本级预排，同时处理连续远端修改与后台状态竞态；不得影响 MVP 已验证的后台音频稳定性。
+
+### 4. iPhone 启动 Watch App / Watch workout
+- **来源**：v3 一期评审，用户确认本期不改，落入后续版本。
+- **内容**：评估使用 `HKHealthStore.startWatchApp(with: HKWorkoutConfiguration)` 从 iPhone 直接启动 Watch App 并创建 Watch workout。
+- **本期边界**：一期继续依赖 WatchConnectivity 同步；iPhone 点击开始时不主动拉起 Watch App。
+- **后续验收**：覆盖 Watch App 未前台、已安装未打开、双端均在线/离线、权限未授予、连续快速开始以及真机熄屏场景；不得引入重复 workout 或双端音频争抢。

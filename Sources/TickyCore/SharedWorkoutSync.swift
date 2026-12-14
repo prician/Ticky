@@ -266,7 +266,7 @@ public final class SharedWorkoutSyncCore {
         using snapshot: WorkoutExecutionSnapshot
     ) -> SharedWorkoutBeginOutcome {
         guard localDevice.role == .iPhone else { return .alreadyActive }
-        return begin(using: snapshot, adoptingWatchWorkout: true)
+        return begin(using: snapshot)
     }
 
     @discardableResult
@@ -274,7 +274,7 @@ public final class SharedWorkoutSyncCore {
         using snapshot: WorkoutExecutionSnapshot
     ) -> SharedWorkoutBeginOutcome {
         guard localDevice.role == .watch else { return .alreadyActive }
-        return begin(using: snapshot, adoptingWatchWorkout: false)
+        return begin(using: snapshot)
     }
 
     @discardableResult
@@ -416,6 +416,12 @@ public final class SharedWorkoutSyncCore {
         state = nil
     }
 
+    /// Clears any local or cached counterpart workout before a fresh start.
+    public func discardActiveWorkout() {
+        state = nil
+        latestRemoteState = nil
+    }
+
     /// Clears an abandoned local session before a fresh start or retry.
     public func discardLocalWorkout() {
         guard let state,
@@ -433,7 +439,17 @@ public final class SharedWorkoutSyncCore {
             return
         }
 
-        guard state == nil else { return }
+        if let current = state {
+            guard remote.session.originatingDevice.role == .iPhone,
+                  localDevice.role == .watch,
+                  remote.updatedAt > current.updatedAt else {
+                return
+            }
+            state = remote
+            latestRemoteState = nil
+            emitJoinedEvent(for: remote)
+            return
+        }
 
         if remote.session.originatingDevice.role == .watch {
             latestRemoteState = remote
@@ -456,20 +472,9 @@ public final class SharedWorkoutSyncCore {
     }
 
     private func begin(
-        using snapshot: WorkoutExecutionSnapshot,
-        adoptingWatchWorkout: Bool
+        using snapshot: WorkoutExecutionSnapshot
     ) -> SharedWorkoutBeginOutcome {
         guard state == nil else { return .alreadyActive }
-
-        if adoptingWatchWorkout,
-           let remote = latestRemoteState,
-           remote.session.originatingDevice.role == .watch,
-           remote.phase.isActive {
-            latestRemoteState = nil
-            state = remote
-            onEvent?(.adoptedWatchWorkout)
-            return .adoptedWatchWorkout
-        }
 
         guard Self.isValidSnapshot(snapshot) else { return .invalidSnapshot }
 
@@ -498,6 +503,8 @@ public final class SharedWorkoutSyncCore {
     ) {
         state = remote
         switch remote.phase {
+        case .playing where current.phase == .countdown:
+            onEvent?(.started(remote.executionSnapshot))
         case .playing where current.phase == .paused:
             onEvent?(.resumed)
         case .paused where current.phase == .playing:

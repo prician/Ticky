@@ -39,7 +39,8 @@ struct TickyPhoneApp: App {
         let sourceID = UserDefaultsBPMStorage.stableSourceID(defaults: defaults)
         let workoutRuntime = V3WorkoutRuntime(
             defaults: defaults,
-            deviceID: sourceID
+            deviceID: sourceID,
+            deviceRole: .iPhone
         )
         let workoutSyncTransport = WatchConnectivityWorkoutSyncTransport()
         let localDevice = SharedWorkoutDeviceIdentity(role: .iPhone, sourceID: sourceID)
@@ -63,13 +64,22 @@ struct TickyPhoneApp: App {
         }
         workoutCoordinator.onLocalWorkoutStarted = { [weak workoutRuntime] startedAt in
             Task { @MainActor in
-                await workoutRuntime?.startHealthWorkout(at: startedAt)
+                await workoutRuntime?.startHealthWorkout(
+                    at: startedAt,
+                    sessionID: workoutCoordinator.core.state?.session.id
+                )
             }
+        }
+        workoutCoordinator.onLocalWorkoutAbandoned = { [weak workoutRuntime] in
+            workoutRuntime?.discardActiveWorkout()
         }
         workoutCoordinator.onRemoteRecord = { [weak workoutRuntime] record, state in
             workoutRuntime?.handleRemoteRecord(record, state: state)
         }
         workoutSyncTransport.attach(to: workoutSyncCore)
+        workoutSyncTransport.onMetricsReceived = { [weak workoutRuntime] payload in
+            workoutRuntime?.receiveWatchMetrics(payload)
+        }
 
         _session = State(initialValue: session)
         _workoutRuntime = State(initialValue: workoutRuntime)
@@ -264,20 +274,11 @@ private struct PhoneHomeView: View {
                         finishCountdown()
                     }
                 } else if session.state != .idle {
-                    if session.executionSnapshot?.mode == .stageTraining {
-                        V3StageTrainingWorkoutView(
-                            session: session,
-                            metricsPresentation: workoutRuntime.metricsPresentation,
-                            workoutCoordinator: workoutCoordinator,
-                            refreshMetrics: { await workoutRuntime.refreshMetrics() }
-                        )
-                    } else {
-                        PhoneWorkoutView(
-                            session: session,
-                            workoutRuntime: workoutRuntime,
-                            workoutCoordinator: workoutCoordinator
-                        )
-                    }
+                    PhoneWorkoutView(
+                        session: session,
+                        workoutRuntime: workoutRuntime,
+                        workoutCoordinator: workoutCoordinator
+                    )
                 } else {
                     Color.white
                         .ignoresSafeArea()
@@ -311,7 +312,7 @@ private struct PhoneHomeView: View {
                     openSettings: { showingStageTrainingSettings = true }
                 )
 
-                HStack(alignment: .center, spacing: 24) {
+                HStack(alignment: .center, spacing: 16) {
                     if !stageTrainingConfiguration.isEnabled {
                         bpmAdjustmentButton(
                             systemName: "minus",
@@ -321,20 +322,12 @@ private struct PhoneHomeView: View {
                         )
                     }
 
-                    HStack(alignment: .lastTextBaseline, spacing: 6) {
-                        Text(fixedBPM, format: .number)
-                            .font(.system(size: 78, weight: .bold, design: .rounded))
-                            .foregroundStyle(Theme.phoneText)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.72)
-                            .fixedSize(horizontal: true, vertical: false)
-                            .accessibilityIdentifier("bpmValue")
-
-                        Text("spm")
-                            .font(.system(size: 18, weight: .semibold, design: .rounded))
-                            .foregroundStyle(Theme.phoneText.opacity(0.5))
-                            .accessibilityIdentifier("cadenceUnit")
+                    ViewThatFits(in: .horizontal) {
+                        cadenceDisplay(fontSize: 72)
+                        cadenceDisplay(fontSize: 62)
+                        cadenceDisplay(fontSize: 52)
                     }
+                    .layoutPriority(1)
 
                     if !stageTrainingConfiguration.isEnabled {
                         bpmAdjustmentButton(
@@ -429,6 +422,28 @@ private struct PhoneHomeView: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("sessionTimerPicker")
         }
+    }
+
+    private func cadenceDisplay(fontSize: CGFloat) -> some View {
+        HStack(alignment: .lastTextBaseline, spacing: 6) {
+            Text(verbatim: "\(fixedBPM)")
+                .font(.system(size: fontSize, weight: .bold, design: .rounded))
+                .foregroundStyle(Theme.phoneText)
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.72)
+                .fixedSize(horizontal: true, vertical: false)
+                .accessibilityIdentifier("bpmValue")
+
+            Text(verbatim: "spm")
+                .font(.system(size: 18, weight: .semibold, design: .rounded))
+                .foregroundStyle(Theme.phoneText.opacity(0.5))
+                .lineLimit(1)
+                .layoutPriority(2)
+                .fixedSize(horizontal: true, vertical: false)
+                .accessibilityIdentifier("cadenceUnit")
+        }
+        .fixedSize(horizontal: true, vertical: false)
     }
 
     private var timerShortcuts: [(String, SingleStageSessionTimer)] {
@@ -660,12 +675,20 @@ private struct PhoneWorkoutView: View {
     let workoutRuntime: V3WorkoutRuntime
     let workoutCoordinator: SharedWorkoutSessionCoordinator
 
+    private var isStageTraining: Bool {
+        session.executionSnapshot?.mode == .stageTraining
+    }
+
     var body: some View {
         ZStack {
-            TimelineView(.periodic(from: .now, by: 1)) { _ in
+            TimelineView(.periodic(from: .now, by: 1)) { context in
                 GeometryReader { proxy in
                     VStack(alignment: .leading, spacing: 0) {
-                        topSection
+                        topSection(
+                            elapsedSeconds: workoutCoordinator.core.currentElapsed(
+                                at: context.date
+                            ) ?? session.executionDurationSeconds
+                        )
                             .padding(.top, 8)
 
                         Spacer(minLength: 16)
@@ -765,8 +788,8 @@ private struct PhoneWorkoutView: View {
         }
     }
 
-    private var topSection: some View {
-        VStack(alignment: .leading, spacing: 14) {
+    private func topSection(elapsedSeconds: TimeInterval) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
             Image(systemName: "metronome")
                 .font(.system(size: 25, weight: .bold))
                 .foregroundStyle(Theme.onAccent)
@@ -774,25 +797,71 @@ private struct PhoneWorkoutView: View {
                 .background(Theme.accent, in: RoundedRectangle(cornerRadius: 13))
                 .accessibilityIdentifier("workoutAppIcon")
 
-            Text(formattedWorkoutTime(session.executionDurationSeconds))
+            Text(formattedWorkoutTime(elapsedSeconds))
                 .font(.system(size: 54, weight: .bold, design: .rounded))
-                .foregroundStyle(Theme.phoneText)
+                .foregroundStyle(Theme.workoutTime)
                 .monospacedDigit()
                 .minimumScaleFactor(0.7)
                 .accessibilityIdentifier("workoutTotalTime")
+
+            ViewThatFits(in: .horizontal) {
+                workoutCadenceDisplay(fontSize: 58)
+                workoutCadenceDisplay(fontSize: 50)
+                workoutCadenceDisplay(fontSize: 42)
+            }
+            .frame(maxWidth: .infinity)
         }
+        .padding(.top, 14)
+    }
+
+    private func workoutCadenceDisplay(fontSize: CGFloat) -> some View {
+        HStack(alignment: .lastTextBaseline, spacing: 6) {
+            Text(verbatim: "\(session.bpm.value)")
+                .font(.system(size: fontSize, weight: .bold, design: .rounded))
+                .foregroundStyle(Theme.phoneText)
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.72)
+                .fixedSize(horizontal: true, vertical: false)
+                .accessibilityIdentifier(
+                    isStageTraining ? "stageTrainingBPMValue" : "workoutCurrentBPM"
+                )
+
+            Text(verbatim: "spm")
+                .font(.system(size: 16, weight: .semibold, design: .rounded))
+                .foregroundStyle(Theme.phoneText.opacity(0.5))
+                .lineLimit(1)
+                .layoutPriority(2)
+                .fixedSize(horizontal: true, vertical: false)
+        }
+        .fixedSize(horizontal: true, vertical: false)
     }
 
     private var metricGrid: some View {
-        V3WorkoutMetricsGridView(presentation: workoutRuntime.metricsPresentation)
+        VStack(spacing: 14) {
+            V3WorkoutMetricsGridView(presentation: workoutRuntime.metricsPresentation)
+
+            if workoutRuntime.watchMetricsConnectionLost {
+                Text("Apple Watch 连接中断，显示最后数据")
+                    .font(.system(size: 13, weight: .medium, design: .rounded))
+                    .foregroundStyle(.orange)
+            } else if workoutRuntime.shouldShowWatchMetricsHint {
+                Text("连接 Apple Watch 后可查看实时运动数据")
+                    .font(.system(size: 13, weight: .medium, design: .rounded))
+                    .foregroundStyle(Theme.phoneText.opacity(0.52))
+            }
+        }
     }
 
     private var pausedCadenceAdjustment: some View {
         VStack(spacing: 10) {
             HStack {
-                Text("调整固定步频")
+                Text(isStageTraining ? "仅调整本阶段步频" : "调整固定步频")
                     .font(.system(size: 13, weight: .semibold, design: .rounded))
                     .foregroundStyle(Theme.phoneText.opacity(0.68))
+                    .accessibilityIdentifier(
+                        isStageTraining ? "stageTrainingOnlyThisStage" : "workoutCadenceAdjustmentLabel"
+                    )
 
                 Spacer()
 
@@ -800,13 +869,17 @@ private struct PhoneWorkoutView: View {
                     .font(.system(size: 15, weight: .bold, design: .rounded))
                     .foregroundStyle(Theme.phoneText)
                     .monospacedDigit()
-                    .accessibilityIdentifier("workoutBPMValue")
+                    .accessibilityIdentifier(
+                        isStageTraining ? "stageTrainingBPMValue" : "workoutBPMValue"
+                    )
             }
 
             HStack(spacing: 16) {
                 cadenceButton(
                     systemName: "minus",
-                    identifier: "workoutBPMDecreaseButton",
+                    identifier: isStageTraining
+                        ? "stageTrainingBPMDecreaseButton"
+                        : "workoutBPMDecreaseButton",
                     target: session.bpm.value - 1
                 )
 
@@ -823,7 +896,9 @@ private struct PhoneWorkoutView: View {
 
                 cadenceButton(
                     systemName: "plus",
-                    identifier: "workoutBPMIncreaseButton",
+                    identifier: isStageTraining
+                        ? "stageTrainingBPMIncreaseButton"
+                        : "workoutBPMIncreaseButton",
                     target: session.bpm.value + 1
                 )
             }
@@ -841,14 +916,22 @@ private struct PhoneWorkoutView: View {
             controlButton(
                 title: session.state == .playing ? "暂停" : "继续",
                 systemName: session.state == .playing ? "pause.fill" : "play.fill",
-                identifier: session.state == .playing ? "pauseButton" : "resumeButton",
+                identifier: controlIdentifier(
+                    fixed: session.state == .playing ? "pauseButton" : "resumeButton",
+                    stage: session.state == .playing
+                        ? "stageTrainingPauseButton"
+                        : "stageTrainingResumeButton"
+                ),
                 action: togglePlayback
             )
 
             controlButton(
                 title: "结束",
                 systemName: "stop.fill",
-                identifier: "endButton",
+                identifier: controlIdentifier(
+                    fixed: "endButton",
+                    stage: "stageTrainingEndButton"
+                ),
                 action: { workoutCoordinator.requestEnd() }
             )
 
@@ -857,15 +940,17 @@ private struct PhoneWorkoutView: View {
     }
 
     private var workoutPagerIndicator: some View {
-        HStack(spacing: 7) {
-            Circle()
-                .fill(Theme.accent)
-                .frame(width: 8, height: 8)
-            Circle()
-                .fill(Theme.phoneText.opacity(0.22))
-                .frame(width: 8, height: 8)
+        Group {
+            if let snapshot = session.executionSnapshot,
+               snapshot.mode == .stageTraining,
+               !snapshot.stages.isEmpty {
+                let index = min(session.activeStageIndex, snapshot.stages.count - 1)
+                Text("阶段 \(index + 1)/\(snapshot.stages.count)")
+                    .font(.system(size: 14, weight: .semibold, design: .rounded))
+                    .foregroundStyle(Theme.phoneText.opacity(0.58))
+                    .accessibilityIdentifier("stageTrainingProgress")
+            }
         }
-        .accessibilityHidden(true)
     }
 
     private func controlButton(
@@ -889,6 +974,10 @@ private struct PhoneWorkoutView: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier(identifier)
+    }
+
+    private func controlIdentifier(fixed: String, stage: String) -> String {
+        isStageTraining ? stage : fixed
     }
 
     private func cadenceButton(

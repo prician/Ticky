@@ -15,9 +15,13 @@ public final class SharedWorkoutSessionCoordinator {
         return !hasCounterpartForActiveSession || !core.isCounterpartAvailable
     }
     public var onRemoteRecord: ((WorkoutRecord, SharedWorkoutExecutionState) -> Void)?
+    public var onWorkoutSessionStarted: ((Date, UUID) -> Void)?
     public var onLocalWorkoutStarted: ((Date) -> Void)?
+    public var onLocalWorkoutAbandoned: (() -> Void)?
 
     private var startedSessionIDs: Set<UUID> = []
+    private var activeSessionID: UUID?
+    private var activeSessionWritesHealthKit = false
     private var hasCounterpartForActiveSession = false
 
     public init(
@@ -37,7 +41,7 @@ public final class SharedWorkoutSessionCoordinator {
     public func beginIPhoneWorkout(
         using snapshot: WorkoutExecutionSnapshot
     ) -> SharedWorkoutBeginOutcome {
-        discardStaleLocalWorkoutIfNeeded()
+        discardActiveWorkoutIfNeeded()
         return begin(core.beginIPhoneWorkout(using: snapshot))
     }
 
@@ -45,7 +49,7 @@ public final class SharedWorkoutSessionCoordinator {
     public func beginWatchWorkout(
         using snapshot: WorkoutExecutionSnapshot
     ) -> SharedWorkoutBeginOutcome {
-        discardStaleLocalWorkoutIfNeeded()
+        discardActiveWorkoutIfNeeded()
         return begin(core.beginWatchWorkout(using: snapshot))
     }
 
@@ -106,17 +110,19 @@ public final class SharedWorkoutSessionCoordinator {
         session.refreshExecutionProgress()
     }
 
-    private func discardStaleLocalWorkoutIfNeeded() {
-        guard session.state == .idle,
-              let state = core.state,
-              state.session.originatingDevice == localDevice,
-              state.phase != .countdown else {
-            return
+    private func discardActiveWorkoutIfNeeded() {
+        if session.state != .idle {
+            session.abandonWorkout()
+            if activeSessionWritesHealthKit {
+                onLocalWorkoutAbandoned?()
+            }
         }
-        core.discardLocalWorkout()
+        core.discardActiveWorkout()
         countdownDeadline = nil
         isEndConfirmationPresented = false
         hasCounterpartForActiveSession = false
+        activeSessionID = nil
+        activeSessionWritesHealthKit = false
     }
 
     private func begin(_ outcome: SharedWorkoutBeginOutcome) -> SharedWorkoutBeginOutcome {
@@ -169,6 +175,8 @@ public final class SharedWorkoutSessionCoordinator {
             countdownDeadline = nil
             isEndConfirmationPresented = false
             hasCounterpartForActiveSession = false
+            activeSessionID = nil
+            activeSessionWritesHealthKit = false
             if let endedState = core.state ?? core.latestRemoteState {
                 if session.state != .idle {
                     try? session.end(
@@ -199,12 +207,21 @@ public final class SharedWorkoutSessionCoordinator {
 
     private func startSessionIfNeeded(with state: SharedWorkoutExecutionState) {
         guard state.phase.isActive else { return }
+        if session.state != .idle, activeSessionID != state.session.id {
+            session.abandonWorkout()
+            if activeSessionWritesHealthKit {
+                onLocalWorkoutAbandoned?()
+            }
+            activeSessionID = nil
+            activeSessionWritesHealthKit = false
+        }
         if session.state == .idle {
             guard session.startWorkout(
                 using: state.executionSnapshot,
                 elapsedSeconds: state.elapsedSeconds,
                 isPaused: state.phase != .playing,
-                currentBPM: state.currentBPM
+                currentBPM: state.currentBPM,
+                playsAudio: state.session.originatingDevice == localDevice
             ) else {
                 return
             }
@@ -212,11 +229,12 @@ public final class SharedWorkoutSessionCoordinator {
             syncSession(with: state, pausedOverride: state.phase != .playing)
         }
 
-        guard startedSessionIDs.insert(state.session.id).inserted,
-              state.shouldWriteHealthKit(on: localDevice) else {
-            return
-        }
+        activeSessionID = state.session.id
+        activeSessionWritesHealthKit = state.shouldWriteHealthKit(on: localDevice)
+        guard startedSessionIDs.insert(state.session.id).inserted else { return }
         let startedAt = state.startsAt ?? state.countdownDeadline
+        onWorkoutSessionStarted?(startedAt, state.session.id)
+        guard state.shouldWriteHealthKit(on: localDevice) else { return }
         onLocalWorkoutStarted?(startedAt)
     }
 

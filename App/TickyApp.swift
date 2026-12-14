@@ -34,7 +34,8 @@ struct TickyApp: App {
         let sourceID = UserDefaultsBPMStorage.stableSourceID(defaults: defaults)
         let workoutRuntime = V3WorkoutRuntime(
             defaults: defaults,
-            deviceID: sourceID
+            deviceID: sourceID,
+            deviceRole: .watch
         )
         let workoutSyncTransport = WatchConnectivityWorkoutSyncTransport()
         let localDevice = SharedWorkoutDeviceIdentity(role: .watch, sourceID: sourceID)
@@ -60,15 +61,24 @@ struct TickyApp: App {
             WKInterfaceDevice.current().play(.notification)
             workoutCoordinator?.handleNaturalCompletion()
         }
-        workoutCoordinator.onLocalWorkoutStarted = { [weak workoutRuntime] startedAt in
+        workoutCoordinator.onWorkoutSessionStarted = { [weak workoutRuntime] startedAt, sessionID in
             Task { @MainActor in
-                await workoutRuntime?.startHealthWorkout(at: startedAt)
+                await workoutRuntime?.startHealthWorkout(
+                    at: startedAt,
+                    sessionID: sessionID
+                )
             }
+        }
+        workoutCoordinator.onLocalWorkoutAbandoned = { [weak workoutRuntime] in
+            workoutRuntime?.discardActiveWorkout()
         }
         workoutCoordinator.onRemoteRecord = { [weak workoutRuntime] record, state in
             workoutRuntime?.handleRemoteRecord(record, state: state)
         }
         workoutSyncTransport.attach(to: workoutSyncCore)
+        workoutRuntime.metricsSyncSender = { payload in
+            workoutSyncTransport.sendMetrics(payload)
+        }
 
         _session = State(initialValue: session)
         _workoutRuntime = State(initialValue: workoutRuntime)

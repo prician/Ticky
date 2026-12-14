@@ -66,6 +66,7 @@ public final class MetronomeSession {
     private var liveSessionBPM: BPM?
     private var activeSingleStageTimerDurationSeconds: TimeInterval?
     private var isOpenEndedWorkout = false
+    private var isAudioOwner = false
 
     public var bpm: BPM {
         if state != .idle, let executionSnapshot {
@@ -234,7 +235,8 @@ public final class MetronomeSession {
             using: snapshot,
             elapsedSeconds: 0,
             isPaused: false,
-            currentBPM: nil
+            currentBPM: nil,
+            playsAudio: true
         )
     }
 
@@ -243,7 +245,8 @@ public final class MetronomeSession {
         using snapshot: WorkoutExecutionSnapshot,
         elapsedSeconds: TimeInterval,
         isPaused: Bool,
-        currentBPM: BPM? = nil
+        currentBPM: BPM? = nil,
+        playsAudio: Bool = true
     ) -> Bool {
         guard state == .idle else { return false }
         guard snapshot.mode == .fixedCadence
@@ -267,7 +270,12 @@ public final class MetronomeSession {
             stageTrainingStages = snapshot.stages
             singleStageTimer = .off
         }
-        guard startPlayback(executionSnapshot: snapshot) else { return false }
+        guard startPlayback(
+            executionSnapshot: snapshot,
+            playsAudio: playsAudio
+        ) else {
+            return false
+        }
 
         let elapsed = max(0, elapsedSeconds)
         accumulatedPlaybackSeconds = elapsed
@@ -276,28 +284,34 @@ public final class MetronomeSession {
         case .fixedCadence:
             let restoredBPM = currentBPM ?? snapshot.initialBPM
             if restoredBPM != snapshot.initialBPM,
-               restoredBPM.isValidFixedCadence,
-               (try? audioPlaybackService.changeBPM(
-                   to: restoredBPM,
-                   restartsAccentCycle: false
-               )) != nil {
-                liveSessionBPM = restoredBPM
+               restoredBPM.isValidFixedCadence {
+                if !playsAudio ||
+                    (try? audioPlaybackService.changeBPM(
+                        to: restoredBPM,
+                        restartsAccentCycle: false
+                    )) != nil {
+                    liveSessionBPM = restoredBPM
+                }
             }
         case .stageTraining:
             let stageIndex = Self.stageIndex(at: elapsed, stages: snapshot.stages)
             let stageBPM = currentBPM ?? snapshot.stages[safe: stageIndex]?.bpm
                 ?? snapshot.initialBPM
-            if stageBPM != snapshot.initialBPM,
-               (try? audioPlaybackService.changeBPM(
-                   to: stageBPM,
-                   restartsAccentCycle: true
-               )) != nil {
-                liveSessionBPM = stageBPM
+            if stageBPM != snapshot.initialBPM {
+                if !playsAudio ||
+                    (try? audioPlaybackService.changeBPM(
+                        to: stageBPM,
+                        restartsAccentCycle: true
+                    )) != nil {
+                    liveSessionBPM = stageBPM
+                }
             }
             lastAppliedStageIndex = stageIndex
         }
         if isPaused {
-            try? audioPlaybackService.pause()
+            if playsAudio {
+                try? audioPlaybackService.pause()
+            }
             playbackStartedAt = nil
             state = .paused
         }
@@ -315,14 +329,18 @@ public final class MetronomeSession {
         }
         switch action {
         case .continueWorkout:
-            try audioPlaybackService.resume()
+            if isAudioOwner {
+                try audioPlaybackService.resume()
+            }
             completionDecision = nil
             isOpenEndedWorkout = true
             playbackStartedAt = clock.now()
             state = .playing
             return true
         case .finishAndSave:
-            try audioPlaybackService.stop()
+            if isAudioOwner {
+                try audioPlaybackService.stop()
+            }
             finishSession(error: nil, completesRecord: true, recordID: recordID)
             return true
         }
@@ -346,7 +364,9 @@ public final class MetronomeSession {
 
         if isPaused {
             if state == .playing {
-                try? audioPlaybackService.pause()
+                if isAudioOwner {
+                    try? audioPlaybackService.pause()
+                }
             }
             playbackStartedAt = nil
             state = .paused
@@ -356,18 +376,23 @@ public final class MetronomeSession {
             }
             completionDecision = nil
             if state == .paused {
-                try? audioPlaybackService.resume()
+                if isAudioOwner {
+                    try? audioPlaybackService.resume()
+                }
             }
             playbackStartedAt = clock.now()
             state = .playing
         }
 
-        if let currentBPM,
-           (try? audioPlaybackService.changeBPM(
-               to: currentBPM,
-               restartsAccentCycle: false
-           )) != nil {
-            liveSessionBPM = currentBPM
+        if let currentBPM {
+            if !isAudioOwner {
+                liveSessionBPM = currentBPM
+            } else if (try? audioPlaybackService.changeBPM(
+                to: currentBPM,
+                restartsAccentCycle: false
+            )) != nil {
+                liveSessionBPM = currentBPM
+            }
         }
 
         if isPaused,
@@ -407,10 +432,13 @@ public final class MetronomeSession {
         if workoutMode == .fixedCadence {
             guard bpm.isValidFixedCadence else { return }
         }
-        guard (try? audioPlaybackService.changeBPM(
-            to: bpm,
-            restartsAccentCycle: false
-        )) != nil else { return }
+        if isAudioOwner,
+           (try? audioPlaybackService.changeBPM(
+               to: bpm,
+               restartsAccentCycle: false
+           )) == nil {
+            return
+        }
         liveSessionBPM = bpm
         if workoutMode == .fixedCadence {
             fixedCadenceConfiguration = FixedCadenceConfiguration(
@@ -484,6 +512,15 @@ public final class MetronomeSession {
         )
     }
 
+    /// Stops and clears a local workout without creating or saving a record.
+    public func abandonWorkout() {
+        guard state != .idle else { return }
+        if isAudioOwner {
+            try? audioPlaybackService.stop()
+        }
+        finishSession(error: nil, completesRecord: false)
+    }
+
     private func end(
         recordID: UUID?,
         durationSeconds: TimeInterval?,
@@ -491,7 +528,9 @@ public final class MetronomeSession {
     ) throws {
         guard state != .idle else { return }
 
-        try audioPlaybackService.stop()
+        if isAudioOwner {
+            try audioPlaybackService.stop()
+        }
         finishSession(
             error: nil,
             completesRecord: true,
@@ -534,10 +573,11 @@ public final class MetronomeSession {
                   let stage = snapshot.stages[safe: stageIndex] else {
                 return
             }
-            guard (try? audioPlaybackService.changeBPM(
-                to: stage.bpm,
-                restartsAccentCycle: true
-            )) != nil else {
+            if isAudioOwner,
+               (try? audioPlaybackService.changeBPM(
+                   to: stage.bpm,
+                   restartsAccentCycle: true
+               )) == nil {
                 return
             }
             liveSessionBPM = stage.bpm
@@ -572,7 +612,9 @@ public final class MetronomeSession {
     ) {
         guard state == .playing else { return }
         accumulatePlaybackSeconds()
-        try? audioPlaybackService.pause()
+        if isAudioOwner {
+            try? audioPlaybackService.pause()
+        }
         playbackStartedAt = nil
         state = .paused
         let decision = WorkoutCompletionDecision(reason: reason, bpm: bpm)
@@ -602,44 +644,52 @@ public final class MetronomeSession {
         return stages.indices.last ?? 0
     }
 
-    private func startPlayback(executionSnapshot: WorkoutExecutionSnapshot) -> Bool {
+    private func startPlayback(
+        executionSnapshot: WorkoutExecutionSnapshot,
+        playsAudio: Bool
+    ) -> Bool {
         guard state == .idle else { return false }
-        do {
-            try audioPlaybackService.start(
-                bpm: executionSnapshot.initialBPM
-            )
-            self.executionSnapshot = executionSnapshot
-            liveSessionBPM = executionSnapshot.initialBPM
-            activeSingleStageTimerDurationSeconds = executionSnapshot.singleStageTimer?
-                .durationSeconds
-            accumulatedPlaybackSeconds = 0
-            lastExecutionDurationSeconds = 0
-            lastAppliedStageIndex = 0
-            playbackStartedAt = clock.now()
-            completionDecision = nil
-            isOpenEndedWorkout = false
-            state = .playing
-            error = nil
-            audioPlaybackFailureDiagnostic = nil
-            return true
-        } catch {
-            self.executionSnapshot = nil
-            liveSessionBPM = nil
-            activeSingleStageTimerDurationSeconds = nil
-            playbackStartedAt = nil
-            accumulatedPlaybackSeconds = 0
-            lastExecutionDurationSeconds = 0
-            completionDecision = nil
-            state = .idle
-            if let playbackError = error as? AudioPlaybackServiceError,
-               playbackError == .routeUnavailable {
-                self.error = .audioRouteUnavailable
-            } else {
-                self.error = .audioPlaybackFailed
+        if playsAudio {
+            do {
+                try audioPlaybackService.start(
+                    bpm: executionSnapshot.initialBPM
+                )
+            } catch {
+                self.executionSnapshot = nil
+                liveSessionBPM = nil
+                activeSingleStageTimerDurationSeconds = nil
+                playbackStartedAt = nil
+                accumulatedPlaybackSeconds = 0
+                lastExecutionDurationSeconds = 0
+                completionDecision = nil
+                isAudioOwner = false
+                state = .idle
+                if let playbackError = error as? AudioPlaybackServiceError,
+                   playbackError == .routeUnavailable {
+                    self.error = .audioRouteUnavailable
+                } else {
+                    self.error = .audioPlaybackFailed
+                }
+                audioPlaybackFailureDiagnostic = audioPlaybackService.lastFailureDiagnostic
+                return false
             }
-            audioPlaybackFailureDiagnostic = audioPlaybackService.lastFailureDiagnostic
-            return false
         }
+
+        self.executionSnapshot = executionSnapshot
+        liveSessionBPM = executionSnapshot.initialBPM
+        activeSingleStageTimerDurationSeconds = executionSnapshot.singleStageTimer?
+            .durationSeconds
+        accumulatedPlaybackSeconds = 0
+        lastExecutionDurationSeconds = 0
+        lastAppliedStageIndex = 0
+        playbackStartedAt = clock.now()
+        completionDecision = nil
+        isOpenEndedWorkout = false
+        isAudioOwner = playsAudio
+        state = .playing
+        error = nil
+        audioPlaybackFailureDiagnostic = nil
+        return true
     }
 
     private func finishSession(
@@ -672,6 +722,7 @@ public final class MetronomeSession {
         activeSingleStageTimerDurationSeconds = nil
         lastAppliedStageIndex = 0
         isOpenEndedWorkout = false
+        isAudioOwner = false
         state = .idle
         self.error = error
     }
@@ -685,7 +736,7 @@ public final class MetronomeSession {
     }
 
     private func handleAudioRouteFailure() {
-        guard state != .idle else { return }
+        guard isAudioOwner, state != .idle else { return }
 
         try? audioPlaybackService.stop()
         audioPlaybackFailureDiagnostic = audioPlaybackService.lastFailureDiagnostic

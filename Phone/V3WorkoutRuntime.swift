@@ -9,28 +9,46 @@ final class V3WorkoutRuntime {
     private let healthCoordinator: V3WorkoutHealthWritebackCoordinator
     private let recordStorage: any WorkoutRecordStorage
     private let deviceID: String
+    private let deviceRole: SharedWorkoutDeviceRole
     private let skipsHealthWorkoutForUITesting: Bool
     private var hasRequestedHealthAuthorization = false
     private var activeWorkoutStartedAt: Date?
+    private var activeWorkoutSessionID: UUID?
+    private var latestWatchMetricsUpdatedAt: Date?
     private var toastToken = UUID()
 
     private(set) var records: [WorkoutRecord]
     private(set) var metrics = V3WorkoutMetrics()
     private(set) var toastMessage: String?
+    var metricsSyncSender: ((V3WorkoutMetricSyncPayload) -> Void)?
 
     var metricsPresentation: V3WorkoutMetricsPresentation {
         V3WorkoutMetricsPresentation(metrics: metrics)
     }
 
+    var shouldShowWatchMetricsHint: Bool {
+        deviceRole == .iPhone && latestWatchMetricsUpdatedAt == nil
+    }
+
+    var watchMetricsConnectionLost: Bool {
+        guard deviceRole == .iPhone,
+              let latestWatchMetricsUpdatedAt else {
+            return false
+        }
+        return Date().timeIntervalSince(latestWatchMetricsUpdatedAt) > 3
+    }
+
     init(
         defaults: UserDefaults,
-        deviceID: String
+        deviceID: String,
+        deviceRole: SharedWorkoutDeviceRole
     ) {
         let adapter = V3HealthKitWorkoutAdapter()
         self.healthAdapter = adapter
         self.healthCoordinator = V3WorkoutHealthWritebackCoordinator(adapter: adapter)
         self.recordStorage = UserDefaultsWorkoutRecordStorage(defaults: defaults)
         self.deviceID = deviceID
+        self.deviceRole = deviceRole
         var skipsHealthWorkoutForUITesting = false
         #if DEBUG
         skipsHealthWorkoutForUITesting = ProcessInfo.processInfo.arguments.contains(
@@ -61,16 +79,51 @@ final class V3WorkoutRuntime {
         await ensureHealthAuthorization()
     }
 
-    func startHealthWorkout(at startDate: Date) async {
+    func startHealthWorkout(at startDate: Date, sessionID: UUID? = nil) async {
         activeWorkoutStartedAt = startDate
+        activeWorkoutSessionID = sessionID
+        metrics = V3WorkoutMetrics()
+        latestWatchMetricsUpdatedAt = nil
         guard !skipsHealthWorkoutForUITesting else { return }
         await ensureHealthAuthorization()
         _ = await healthAdapter.startWorkout(at: startDate)
     }
 
+    func discardActiveWorkout() {
+        healthAdapter.discardWorkout()
+        activeWorkoutStartedAt = nil
+        activeWorkoutSessionID = nil
+        metrics = V3WorkoutMetrics()
+        latestWatchMetricsUpdatedAt = nil
+    }
+
     func refreshMetrics() async {
-        guard activeWorkoutStartedAt != nil else { return }
+        guard activeWorkoutStartedAt != nil, deviceRole == .watch else { return }
         metrics = await healthAdapter.currentMetrics()
+        guard let activeWorkoutSessionID else { return }
+        metricsSyncSender?(
+            V3WorkoutMetricSyncPayload(
+                sessionID: activeWorkoutSessionID,
+                metrics: metrics
+            )
+        )
+    }
+
+    func receiveWatchMetrics(_ payload: V3WorkoutMetricSyncPayload) {
+        guard deviceRole == .iPhone else { return }
+        if let latestWatchMetricsUpdatedAt,
+           payload.updatedAt <= latestWatchMetricsUpdatedAt {
+            return
+        }
+        if let activeWorkoutSessionID,
+           activeWorkoutSessionID != payload.sessionID {
+            return
+        }
+        if activeWorkoutSessionID == nil {
+            activeWorkoutSessionID = payload.sessionID
+        }
+        metrics = payload.metrics
+        latestWatchMetricsUpdatedAt = payload.updatedAt
     }
 
     func handleWorkoutRecordCreated(
@@ -111,8 +164,11 @@ final class V3WorkoutRuntime {
         recordStorage.saveWorkoutRecords(records)
 
         guard writerMark.shouldWrite(from: deviceID) else {
+            healthAdapter.discardWorkout()
             activeWorkoutStartedAt = nil
+            activeWorkoutSessionID = nil
             metrics = V3WorkoutMetrics()
+            latestWatchMetricsUpdatedAt = nil
             return
         }
 
@@ -125,10 +181,12 @@ final class V3WorkoutRuntime {
             writerMark: writerMark
         )
         activeWorkoutStartedAt = nil
+        activeWorkoutSessionID = nil
 
         Task { @MainActor in
             let outcome = await healthCoordinator.writeWorkout(writeback)
             metrics = V3WorkoutMetrics()
+            latestWatchMetricsUpdatedAt = nil
             if let message = outcome.message {
                 showToast(message)
             }

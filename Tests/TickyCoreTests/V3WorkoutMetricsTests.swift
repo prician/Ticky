@@ -51,6 +51,26 @@ final class V3WorkoutMetricsTests: XCTestCase {
         XCTAssertEqual(zero.cells.map(\.value), ["--", "--", "--", "--"])
     }
 
+    func testWatch指标通过独立消息往返且不混入运动状态() {
+        let payload = V3WorkoutMetricSyncPayload(
+            sessionID: UUID(uuidString: "00000000-0000-0000-0000-000000000010")!,
+            metrics: V3WorkoutMetrics(
+                distanceMeters: 1_500,
+                activeEnergyKilocalories: 96,
+                averagePaceSecondsPerKilometer: 420,
+                currentHeartRateBPM: 152
+            ),
+            updatedAt: Date(timeIntervalSince1970: 1_000)
+        )
+
+        let message = payload.message
+        let decoded = V3WorkoutMetricSyncPayload(message: message)
+
+        XCTAssertFalse(message.isEmpty)
+        XCTAssertNil(SharedWorkoutSyncPayload(applicationContext: message))
+        XCTAssertEqual(decoded, payload)
+    }
+
     func test仅发起设备标记为HealthKit写入者() {
         let initiating = V3HealthKitWriterMark.initiatingDevice(
             sourceID: "iphone-session"
@@ -154,6 +174,8 @@ private final class V3WorkoutHealthAdapterSpy: V3WorkoutHealthAdapting {
     func currentMetrics() async -> V3WorkoutMetrics {
         latestMetrics
     }
+
+    func discardWorkout() {}
 
     func writeWorkout(_ workout: V3WorkoutHealthWriteback) async -> V3WorkoutHealthWriteResult {
         writeCount += 1
