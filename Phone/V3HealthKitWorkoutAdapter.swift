@@ -3,10 +3,13 @@ import Foundation
 import TickyCore
 
 @MainActor
-final class V3HealthKitWorkoutAdapter: V3WorkoutHealthAdapting {
+final class V3HealthKitWorkoutAdapter: NSObject, V3WorkoutHealthAdapting {
     private let healthStore = HKHealthStore()
     private var workoutBuilder: HKWorkoutBuilder?
     private var workoutStartedAt: Date?
+#if os(watchOS)
+    private var workoutSession: HKWorkoutSession?
+#endif
     private var authorization: V3WorkoutHealthAuthorization = .unavailable
 
     private(set) var latestMetrics = V3WorkoutMetrics()
@@ -56,10 +59,28 @@ final class V3HealthKitWorkoutAdapter: V3WorkoutHealthAdapting {
             device: .local()
         )
 
+#if os(watchOS)
+        let session: HKWorkoutSession
+        do {
+            session = try HKWorkoutSession(
+                healthStore: healthStore,
+                configuration: configuration
+            )
+        } catch {
+            discardWorkout()
+            return false
+        }
+        session.delegate = self
+        workoutSession = session
+#endif
+
         do {
             try await builder.beginCollection(at: startDate)
             workoutBuilder = builder
             workoutStartedAt = startDate
+#if os(watchOS)
+            session.startActivity(with: startDate)
+#endif
             return true
         } catch {
             discardWorkout()
@@ -142,6 +163,9 @@ final class V3HealthKitWorkoutAdapter: V3WorkoutHealthAdapting {
             // Keep the Health permission surface small: write one workout summary
             // instead of requesting separate write access for every quantity type.
             try await builder.endCollection(at: workout.endedAt)
+#if os(watchOS)
+            workoutSession?.end()
+#endif
             _ = try await builder.finishWorkout()
             latestMetrics = V3WorkoutMetrics()
             clearWorkout()
@@ -214,8 +238,11 @@ final class V3HealthKitWorkoutAdapter: V3WorkoutHealthAdapting {
         }
     }
 
-    private func discardWorkout() {
+    func discardWorkout() {
         workoutBuilder?.discardWorkout()
+#if os(watchOS)
+        workoutSession?.end()
+#endif
         clearWorkout()
         latestMetrics = V3WorkoutMetrics()
     }
@@ -223,6 +250,9 @@ final class V3HealthKitWorkoutAdapter: V3WorkoutHealthAdapting {
     private func clearWorkout() {
         workoutBuilder = nil
         workoutStartedAt = nil
+#if os(watchOS)
+        workoutSession = nil
+#endif
     }
 
     private static var distanceType: HKQuantityType? {
@@ -248,3 +278,30 @@ final class V3HealthKitWorkoutAdapter: V3WorkoutHealthAdapting {
 
 
 }
+
+#if os(watchOS)
+extension V3HealthKitWorkoutAdapter: HKWorkoutSessionDelegate {
+    nonisolated func workoutSession(
+        _ workoutSession: HKWorkoutSession,
+        didChangeTo toState: HKWorkoutSessionState,
+        from fromState: HKWorkoutSessionState,
+        date: Date
+    ) {
+        guard toState == .ended else { return }
+        Task { @MainActor [weak self] in
+            guard let self, self.workoutSession === workoutSession else { return }
+            self.workoutSession = nil
+        }
+    }
+
+    nonisolated func workoutSession(
+        _ workoutSession: HKWorkoutSession,
+        didFailWithError error: Error
+    ) {
+        Task { @MainActor [weak self] in
+            guard let self, self.workoutSession === workoutSession else { return }
+            self.workoutSession = nil
+        }
+    }
+}
+#endif
