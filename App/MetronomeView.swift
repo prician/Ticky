@@ -1,6 +1,33 @@
 import Foundation
 import SwiftUI
 import TickyCore
+import TickyLocalization
+
+enum WatchLocalization {
+    static func text(_ key: String.LocalizationValue) -> String {
+        String(localized: key, bundle: Bundle.main)
+    }
+
+    static func format(_ key: String.LocalizationValue, _ arguments: CVarArg...) -> String {
+        String(
+            format: String(localized: key, bundle: Bundle.main),
+            locale: Locale.current,
+            arguments: arguments
+        )
+    }
+
+    static func sharedText(_ key: String.LocalizationValue) -> String {
+        String(localized: key, bundle: TickyLocalization.bundle)
+    }
+
+    static func sharedFormat(_ key: String.LocalizationValue, _ arguments: CVarArg...) -> String {
+        String(
+            format: String(localized: key, bundle: TickyLocalization.bundle),
+            locale: Locale.current,
+            arguments: arguments
+        )
+    }
+}
 
 private enum WatchTwoPage: Int {
     case first = 0
@@ -90,7 +117,7 @@ struct MetronomeView: View {
     }
 
     private var fixedTimerTitle: String {
-        session.fixedCadenceConfiguration.singleStageTimer.title
+        timerTitle(session.fixedCadenceConfiguration.singleStageTimer)
     }
 
     private var canStartWorkout: Bool {
@@ -118,7 +145,7 @@ struct MetronomeView: View {
                         .transition(.opacity.combined(with: .move(edge: .top)))
                         .accessibilityIdentifier("healthWritebackToast")
                 } else if showingSavedToast {
-                    Text("运动已保存")
+                    Text(WatchLocalization.sharedText("workout.saved_toast"))
                         .font(.system(size: adapt(12), weight: .semibold, design: .rounded))
                         .padding(.horizontal, adapt(10))
                         .padding(.vertical, adapt(5))
@@ -184,15 +211,15 @@ struct MetronomeView: View {
             }
         }
         .confirmationDialog(
-            "结束本次运动？",
+            WatchLocalization.sharedText("workout.end_confirmation_title"),
             isPresented: Binding(
                 get: { workoutCoordinator.isEndConfirmationPresented },
                 set: { if !$0 { workoutCoordinator.cancelEnd() } }
             ),
             titleVisibility: .visible
         ) {
-            Button("结束并保存", role: .destructive, action: endWorkout)
-            Button("取消", role: .cancel) {}
+            Button(WatchLocalization.sharedText("workout.end_and_save"), role: .destructive, action: endWorkout)
+            Button(WatchLocalization.sharedText("common.cancel"), role: .cancel) {}
         }
         .sheet(isPresented: $showingSessionTimer) {
             WatchSessionTimerSelectionView(
@@ -230,7 +257,7 @@ struct MetronomeView: View {
             Spacer(minLength: 0)
 
             if isStageTraining {
-                Text("阶段训练")
+                Text(WatchLocalization.sharedText("stage.training_title"))
                     .font(.system(size: adapt(17), weight: .semibold, design: .rounded))
                     .foregroundStyle(Theme.accent)
                     .accessibilityIdentifier("stageTrainingStandbyTitle")
@@ -242,7 +269,7 @@ struct MetronomeView: View {
                         .minimumScaleFactor(0.55)
                         .allowsTightening(true)
                         .layoutPriority(1)
-                    Text("spm")
+                    Text(WatchLocalization.sharedText("common.spm"))
                         .font(.system(size: adapt(11), design: .rounded))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -261,7 +288,7 @@ struct MetronomeView: View {
                         .allowsTightening(true)
                         .layoutPriority(1)
                         .accessibilityIdentifier("bpmValue")
-                    Text("spm")
+                    Text(WatchLocalization.sharedText("common.spm"))
                         .font(.system(size: adapt(11), design: .rounded))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -270,7 +297,7 @@ struct MetronomeView: View {
                 }
                 .frame(maxWidth: .infinity)
 
-                Text("旋转表冠调节")
+                Text(WatchLocalization.text("watch.crown_to_adjust"))
                     .font(.system(size: adapt(10), design: .rounded))
                     .foregroundStyle(.secondary)
             }
@@ -278,7 +305,7 @@ struct MetronomeView: View {
             Spacer(minLength: adapt(12))
 
             capsuleButton(
-                title: "开始",
+                title: WatchLocalization.text("watch.start"),
                 systemImage: "play.fill",
                 background: Theme.accent,
                 foreground: Theme.onAccent,
@@ -299,18 +326,20 @@ struct MetronomeView: View {
     private func settingsPage(adapt: AdaptiveLayout) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: adapt(10)) {
-                Toggle("阶段训练", isOn: stageTrainingBinding)
-                    .font(.system(size: adapt(15), weight: .semibold, design: .rounded))
-                    .tint(Theme.accent)
-                    .accessibilityIdentifier("stageTrainingToggle")
+                Toggle(isOn: stageTrainingBinding) {
+                    Label(WatchLocalization.sharedText("stage.training_title"), systemImage: "figure.run")
+                        .font(.system(size: adapt(15), weight: .semibold, design: .rounded))
+                }
+                .tint(Theme.accent)
+                .accessibilityIdentifier("stageTrainingToggle")
 
                 if isStageTraining {
                     VStack(alignment: .leading, spacing: adapt(4)) {
                         HStack {
-                            Text("跑步预设")
+                            Text(WatchLocalization.sharedText("stage.running_preset"))
                                 .font(.system(size: adapt(14), weight: .semibold, design: .rounded))
                             Spacer(minLength: 0)
-                            Text("只读")
+                            Text(WatchLocalization.text("watch.read_only"))
                                 .font(.system(size: adapt(11), design: .rounded))
                                 .foregroundStyle(.secondary)
                         }
@@ -318,9 +347,9 @@ struct MetronomeView: View {
                         ForEach(0..<runningPresetSummary.count, id: \.self) { index in
                             let preset = runningPresetSummary[index]
                             HStack(spacing: adapt(4)) {
-                                Text("阶段 \(index + 1)")
+                                Text(WatchLocalization.format("watch.stage_number", index + 1))
                                 Spacer(minLength: 0)
-                                Text("\(preset.minutes) 分钟 · \(preset.bpm) spm")
+                                Text(WatchLocalization.format("watch.stage_preset_summary", preset.minutes, preset.bpm))
                             }
                             .font(.system(size: adapt(12), design: .rounded))
                             .foregroundStyle(.secondary)
@@ -336,10 +365,11 @@ struct MetronomeView: View {
                     showingSessionTimer = true
                 } label: {
                     HStack(spacing: adapt(5)) {
+                        Image(systemName: "timer")
                         VStack(alignment: .leading, spacing: adapt(1)) {
-                            Text("单段计时")
+                            Text(WatchLocalization.text("watch.single_stage_timer"))
                                 .font(.system(size: adapt(15), weight: .semibold, design: .rounded))
-                            Text(isStageTraining ? "切换回固定步频后生效" : fixedTimerTitle)
+                            Text(isStageTraining ? WatchLocalization.text("watch.stage_timer_disabled_hint") : fixedTimerTitle)
                                 .font(.system(size: adapt(11), design: .rounded))
                                 .foregroundStyle(.secondary)
                         }
@@ -355,7 +385,7 @@ struct MetronomeView: View {
                 .accessibilityIdentifier("singleStageTimerEntry")
 
                 if isStageTraining {
-                    Text("自定义阶段请前往 iPhone App")
+                    Text(WatchLocalization.text("watch.edit_stages_on_phone"))
                         .font(.system(size: adapt(11), design: .rounded))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -380,7 +410,7 @@ struct MetronomeView: View {
 
     private func workoutDataPage(adapt: AdaptiveLayout) -> some View {
         TimelineView(.periodic(from: .now, by: 1)) { _ in
-            VStack(spacing: adapt(7)) {
+            VStack(spacing: adapt(5)) {
                 HStack {
                     Text("T")
                         .font(.system(size: adapt(10), weight: .bold, design: .rounded))
@@ -393,7 +423,7 @@ struct MetronomeView: View {
                 }
 
                 Text(formattedDuration(session.executionDurationSeconds))
-                    .font(.system(size: adapt(38), weight: .bold, design: .rounded))
+                    .font(.system(size: adapt(26), weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(Theme.workoutTime)
                     .minimumScaleFactor(0.75)
@@ -406,16 +436,16 @@ struct MetronomeView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .padding(.horizontal, adapt(9))
-            .padding(.top, adapt(20))
-            .padding(.bottom, adapt(20))
+            .padding(.top, adapt(15))
+            .padding(.bottom, adapt(18))
         }
         .accessibilityIdentifier("workoutDataPage")
     }
 
     private func workoutControlPage(adapt: AdaptiveLayout) -> some View {
-        VStack(spacing: adapt(5)) {
-            Text(session.state == .playing ? "运动中" : "已暂停")
-                .font(.system(size: adapt(15), weight: .semibold, design: .rounded))
+        VStack(spacing: adapt(4)) {
+            Text(session.state == .playing ? WatchLocalization.text("watch.status_playing") : WatchLocalization.text("watch.status_paused"))
+                .font(.system(size: adapt(13), weight: .semibold, design: .rounded))
                 .foregroundStyle(Theme.accent)
                 .lineLimit(1)
 
@@ -423,14 +453,14 @@ struct MetronomeView: View {
 
             HStack(alignment: .lastTextBaseline, spacing: adapt(3)) {
                 Text(session.bpm.value, format: .number)
-                    .font(.system(size: adapt(52), weight: .bold, design: .rounded))
+                    .font(.system(size: adapt(30), weight: .bold, design: .rounded))
                     .lineLimit(1)
-                    .minimumScaleFactor(0.55)
+                    .minimumScaleFactor(0.62)
                     .allowsTightening(true)
                     .layoutPriority(1)
                     .accessibilityIdentifier("workoutCurrentSPM")
-                Text("spm")
-                    .font(.system(size: adapt(10), design: .rounded))
+                Text(WatchLocalization.sharedText("common.spm"))
+                    .font(.system(size: adapt(9), design: .rounded))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .layoutPriority(2)
@@ -439,34 +469,36 @@ struct MetronomeView: View {
             .frame(maxWidth: .infinity)
 
             Text(crownHint)
-                .font(.system(size: adapt(9), design: .rounded))
+                .font(.system(size: adapt(8), design: .rounded))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
 
             Spacer(minLength: 0)
 
-            HStack(spacing: adapt(7)) {
-                capsuleButton(
-                    title: session.state == .playing ? "暂停" : "继续",
+            HStack(spacing: adapt(24)) {
+                circularWorkoutControlButton(
+                    title: session.state == .playing
+                        ? WatchLocalization.sharedText("workout.pause")
+                        : WatchLocalization.sharedText("workout.resume"),
                     systemImage: session.state == .playing ? "pause.fill" : "play.fill",
                     background: Theme.accent,
                     foreground: Theme.onAccent,
-                    height: adapt(46),
-                    fontSize: adapt(13),
+                    diameter: adapt(36),
+                    fontSize: adapt(15),
                     action: togglePlayback
                 )
                 .accessibilityIdentifier(
                     session.state == .playing ? "pauseButton" : "resumeButton"
                 )
 
-                capsuleButton(
-                    title: "结束",
+                circularWorkoutControlButton(
+                    title: WatchLocalization.sharedText("workout.end"),
                     systemImage: "stop.fill",
                     background: Theme.secondaryButton,
                     foreground: Theme.onSecondaryButton,
-                    height: adapt(46),
-                    fontSize: adapt(13),
+                    diameter: adapt(34),
+                    fontSize: adapt(12),
                     action: workoutCoordinator.requestEnd
                 )
                 .accessibilityIdentifier("endButton")
@@ -481,12 +513,12 @@ struct MetronomeView: View {
 
     private var crownHint: String {
         if session.state == .playing {
-            return "播放中不可调速"
+            return WatchLocalization.text("watch.pause_to_adjust_cadence")
         }
         if isStageTraining {
-            return "阶段步频请在 iPhone 调整"
+            return WatchLocalization.text("watch.stage_cadence_on_phone")
         }
-        return "旋转表冠调速"
+        return WatchLocalization.text("watch.crown_to_adjust_cadence")
     }
 
     private func countdownView(remaining: TimeInterval, adapt: AdaptiveLayout) -> some View {
@@ -510,7 +542,7 @@ struct MetronomeView: View {
             }
             .frame(width: adapt(112), height: adapt(112))
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(displaySeconds) 秒倒计时")
+            .accessibilityLabel(Text(WatchLocalization.sharedFormat("workout.countdown_accessibility", displaySeconds)))
 
             Spacer(minLength: 0)
         }
@@ -531,14 +563,14 @@ struct MetronomeView: View {
                 .multilineTextAlignment(.center)
                 .accessibilityIdentifier("completionDecisionTitle")
 
-            Text("要继续运动吗？")
+            Text(WatchLocalization.sharedText("workout.continue_confirmation_title"))
                 .font(.system(size: adapt(11), design: .rounded))
                 .foregroundStyle(.secondary)
 
             Spacer(minLength: 0)
 
             capsuleButton(
-                title: "继续运动",
+                title: WatchLocalization.sharedText("workout.continue"),
                 systemImage: "play.fill",
                 background: Theme.accent,
                 foreground: Theme.onAccent,
@@ -549,7 +581,7 @@ struct MetronomeView: View {
             .accessibilityIdentifier("completionContinueButton")
 
             capsuleButton(
-                title: "结束并保存",
+                title: WatchLocalization.sharedText("workout.end_and_save"),
                 systemImage: "stop.fill",
                 background: Theme.secondaryButton,
                 foreground: Theme.onSecondaryButton,
@@ -568,9 +600,9 @@ struct MetronomeView: View {
     private func decisionTitle(for reason: WorkoutCompletionReason) -> String {
         switch reason {
         case .stageTrainingCompleted:
-            "阶段训练已完成"
+            WatchLocalization.sharedText("workout.stage_training_completed")
         case .singleStageTimerCompleted:
-            "本次计时已完成"
+            WatchLocalization.text("watch.single_stage_timer_completed")
         }
     }
 
@@ -579,8 +611,8 @@ struct MetronomeView: View {
         adapt: AdaptiveLayout
     ) -> some View {
         let message = error == .audioRouteUnavailable
-            ? "请连接耳机"
-            : "无法播放节拍"
+            ? WatchLocalization.sharedText("audio.connect_headphones")
+            : WatchLocalization.text("watch.audio_playback_failed")
 
         return VStack(spacing: adapt(9)) {
             Spacer(minLength: 0)
@@ -608,7 +640,7 @@ struct MetronomeView: View {
             Spacer(minLength: 0)
 
             capsuleButton(
-                title: "重试",
+                title: WatchLocalization.sharedText("common.retry"),
                 systemImage: "arrow.clockwise",
                 background: Theme.accent,
                 foreground: Theme.onAccent,
@@ -618,7 +650,7 @@ struct MetronomeView: View {
             )
             .accessibilityIdentifier("retryButton")
 
-            Button("返回") {
+            Button(WatchLocalization.sharedText("common.back")) {
                 session.dismissError()
             }
             .font(.system(size: adapt(13), weight: .medium, design: .rounded))
@@ -627,6 +659,28 @@ struct MetronomeView: View {
         }
         .padding(.horizontal, adapt(12))
         .padding(.vertical, adapt(5))
+    }
+
+    private func circularWorkoutControlButton(
+        title: String,
+        systemImage: String,
+        background: Color,
+        foreground: Color,
+        diameter: CGFloat,
+        fontSize: CGFloat,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.system(size: fontSize, weight: .bold))
+                .foregroundStyle(foreground)
+                .frame(width: diameter, height: diameter)
+                .background(background, in: Circle())
+                .frame(width: max(44, diameter), height: max(44, diameter))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
     }
 
     private func capsuleButton(
@@ -710,6 +764,15 @@ struct MetronomeView: View {
         }
     }
 
+    private func timerTitle(_ timer: SingleStageSessionTimer) -> String {
+        switch timer {
+        case .off:
+            WatchLocalization.sharedText("timer.off")
+        case .minutes(let minutes):
+            WatchLocalization.sharedFormat("timer.minutes", minutes)
+        }
+    }
+
     private func formattedDuration(_ seconds: TimeInterval) -> String {
         let totalSeconds = max(0, Int(seconds.rounded(.down)))
         if totalSeconds >= 3600 {
@@ -784,7 +847,7 @@ private struct WatchTwoPagePager<First: View, Second: View>: View {
                     .padding(.bottom, 3)
                     .allowsHitTesting(false)
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("第 \(page.rawValue + 1) 页，共 2 页")
+                    .accessibilityLabel(Text(WatchLocalization.format("watch.page_accessibility", page.rawValue + 1, 2)))
                 }
             .clipped()
         }
@@ -805,17 +868,17 @@ private struct WatchSessionTimerSelectionView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("单段计时") {
+                Section(WatchLocalization.text("watch.single_stage_timer")) {
                     timerOptionButton(.off)
                     ForEach(SingleStageSessionTimer.presets, id: \.self) { timer in
                         timerOptionButton(timer)
                     }
                 }
 
-                Section("自定义") {
-                    Stepper("\(customMinutes) 分钟", value: $customMinutes, in: 1...180)
+                Section(WatchLocalization.text("watch.custom")) {
+                    Stepper(WatchLocalization.sharedFormat("timer.minutes", customMinutes), value: $customMinutes, in: 1...180)
                         .accessibilityIdentifier("sessionTimerCustomMinutes")
-                    Button("使用 \(customMinutes) 分钟") {
+                    Button(WatchLocalization.format("watch.use_custom_minutes", customMinutes)) {
                         guard let timer = SingleStageSessionTimer(customMinutes: customMinutes),
                               session.setSingleStageTimer(timer) else {
                             return
@@ -825,7 +888,7 @@ private struct WatchSessionTimerSelectionView: View {
                     .accessibilityIdentifier("sessionTimerCustomApplyButton")
                 }
             }
-            .navigationTitle("单段计时")
+            .navigationTitle(WatchLocalization.text("watch.single_stage_timer"))
         }
     }
 
@@ -835,7 +898,7 @@ private struct WatchSessionTimerSelectionView: View {
             isPresented = false
         } label: {
             HStack {
-                Text(timer.title)
+                Text(timerTitle(timer))
                 Spacer()
                 if session.singleStageTimer == timer {
                     Image(systemName: "checkmark")
@@ -843,6 +906,15 @@ private struct WatchSessionTimerSelectionView: View {
             }
         }
         .accessibilityIdentifier(timerAccessibilityIdentifier(timer))
+    }
+
+    private func timerTitle(_ timer: SingleStageSessionTimer) -> String {
+        switch timer {
+        case .off:
+            WatchLocalization.sharedText("timer.off")
+        case .minutes(let minutes):
+            WatchLocalization.sharedFormat("timer.minutes", minutes)
+        }
     }
 
     private func timerAccessibilityIdentifier(_ timer: SingleStageSessionTimer) -> String {

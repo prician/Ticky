@@ -1,0 +1,60 @@
+import Foundation
+import XCTest
+import TickyLocalization
+
+final class LocalizationTests: XCTestCase {
+    func testCommonCatalogProvidesEnglishAndSimplifiedChinese() throws {
+        let english = try localizedBundle("en")
+        let simplifiedChinese = try localizedBundle("zh-Hans")
+
+        XCTAssertEqual(
+            english.localizedString(forKey: "workout.pause", value: nil, table: nil),
+            "Pause"
+        )
+        XCTAssertEqual(
+            simplifiedChinese.localizedString(forKey: "workout.pause", value: nil, table: nil),
+            "暂停"
+        )
+        XCTAssertEqual(
+            english.localizedString(forKey: "metric.unit.kilometers", value: nil, table: nil),
+            "km"
+        )
+        XCTAssertEqual(
+            simplifiedChinese.localizedString(forKey: "metric.unit.kilometers", value: nil, table: nil),
+            "公里"
+        )
+        XCTAssertEqual(
+            simplifiedChinese.localizedString(forKey: "health.write_failure", value: nil, table: nil),
+            "无法写入健康数据"
+        )
+        XCTAssertEqual(
+            simplifiedChinese.localizedString(forKey: "workout.status_playing", value: nil, table: nil),
+            "运动中"
+        )
+        XCTAssertEqual(
+            simplifiedChinese.localizedString(forKey: "workout.status_paused", value: nil, table: nil),
+            "已暂停"
+        )
+        XCTAssertEqual(
+            simplifiedChinese.localizedString(forKey: "workout.elapsed", value: nil, table: nil),
+            "已用时"
+        )
+    }
+
+    func testUnsupportedLocalePrefersDevelopmentLanguage() {
+        XCTAssertEqual(
+            Bundle.preferredLocalizations(
+                from: ["en", "zh-Hans"],
+                forPreferences: ["ja"]
+            ).first,
+            "en"
+        )
+    }
+
+    private func localizedBundle(_ language: String) throws -> Bundle {
+        let path = try XCTUnwrap(
+            TickyLocalization.bundle.path(forResource: language, ofType: "lproj")
+        )
+        return try XCTUnwrap(Bundle(path: path))
+    }
+}

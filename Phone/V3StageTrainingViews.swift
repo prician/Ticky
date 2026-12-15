@@ -1,6 +1,7 @@
 import Foundation
 import SwiftUI
 import TickyCore
+import TickyLocalization
 
 // MARK: - Configuration
 
@@ -41,7 +42,7 @@ struct V3StageTrainingSummary: Equatable {
     let totalMinutes: Int
 
     var text: String {
-        "\(stageCount) 个阶段 · 共 \(totalMinutes) 分钟"
+        sharedFormat("stage.training_summary", stageCount, totalMinutes)
     }
 }
 
@@ -125,66 +126,68 @@ struct V3StageTrainingHomeSection: View {
     let openSettings: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 12) {
-                Text("阶段步频训练")
-                    .font(.system(size: 22, weight: .semibold, design: .rounded))
+        HStack(spacing: 11) {
+            TickyGlyphTile(
+                kind: .run,
+                tint: configuration.isEnabled ? Theme.accent : Theme.phoneCoral,
+                iconColor: configuration.isEnabled
+                    ? Theme.phoneMintInk
+                    : Theme.phoneCoralInk,
+                size: 40,
+                iconSize: 19
+            )
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(phoneLocalized("phone.stage.home_title"))
+                    .font(.system(size: 15, weight: .semibold, design: .rounded))
                     .foregroundStyle(Theme.phoneText)
 
-                Spacer()
-
-                Toggle(
-                    "阶段步频训练",
-                    isOn: Binding(
-                        get: { configuration.isEnabled },
-                        set: setEnabled
+                Text(stageSubtitle)
+                    .font(.system(size: 11, weight: .medium, design: .rounded))
+                    .foregroundStyle(Theme.phoneSecondaryText)
+                    .lineLimit(1)
+                    .accessibilityIdentifier(
+                        configuration.isEnabled ? "stageTrainingSummary" : "stageTrainingIdleSummary"
                     )
+            }
+
+            Spacer(minLength: 8)
+
+            Toggle(
+                sharedLocalized("stage.training_title"),
+                isOn: Binding(
+                    get: { configuration.isEnabled },
+                    set: setEnabled
                 )
-                .labelsHidden()
-                .tint(Theme.accent)
-                .disabled(session.state != .idle)
-                .accessibilityIdentifier("stageTrainingToggle")
+            )
+            .labelsHidden()
+            .tint(Theme.accent)
+            .disabled(session.state != .idle)
+            .accessibilityIdentifier("stageTrainingToggle")
 
-                Button(action: openSettings) {
-                    Image(systemName: "gearshape")
-                        .font(.system(size: 17, weight: .semibold))
-                        .frame(width: 44, height: 44)
+            Button(action: openSettings) {
+                TickyLineIconView(
+                    kind: .settings,
+                    size: 15,
+                    color: Theme.phoneSecondaryText
+                )
+                .frame(width: 36, height: 36)
+                .overlay {
+                    Circle()
+                        .stroke(Theme.phoneBorder, lineWidth: 1)
                 }
-                .buttonStyle(.plain)
-                .foregroundStyle(Theme.phoneText.opacity(0.7))
-                .accessibilityLabel("阶段步频训练设置")
-                .accessibilityIdentifier("stageTrainingSettingsButton")
             }
-
-            if configuration.isEnabled, let summary = displayedSummary {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(summary.text)
-                        .font(.system(size: 19, weight: .medium, design: .rounded))
-                        .foregroundStyle(Theme.phoneText.opacity(0.6))
-                        .accessibilityIdentifier("stageTrainingSummary")
-                }
-
-                VStack(spacing: 8) {
-                    ForEach(Array(configuration.stages.enumerated()), id: \.element.id) { index, stage in
-                        HStack {
-                            Text("阶段 \(index + 1)")
-                                .font(.system(size: 17, weight: .semibold, design: .rounded))
-
-                            Spacer()
-
-                            Text("\(stage.minutes) 分钟 · \(stage.bpm.value) spm")
-                                .font(.system(size: 17, weight: .medium, design: .rounded))
-                                .monospacedDigit()
-                        }
-                        .foregroundStyle(Theme.phoneText.opacity(0.72))
-                        .accessibilityIdentifier("stageTrainingHomeStage_\(index)")
-                    }
-                }
-                .padding(.top, 2)
-            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Theme.phoneSecondaryText)
+            .accessibilityLabel(phoneLocalized("phone.stage.settings_accessibility"))
+            .accessibilityIdentifier("stageTrainingSettingsButton")
         }
-        .padding(16)
-        .background(Color.white.opacity(0.65), in: RoundedRectangle(cornerRadius: 18))
+        .padding(.vertical, 4)
+    }
+
+    private var stageSubtitle: String {
+        guard configuration.isEnabled else { return phoneLocalized("phone.stage.disabled_subtitle") }
+        return displayedSummary?.text ?? phoneLocalized("phone.stage.enabled_subtitle")
     }
 
     private var displayedSummary: V3StageTrainingSummary? {
@@ -233,7 +236,7 @@ struct V3StageTrainingSettingsView: View {
             Form {
                 Section {
                     HStack {
-                        Text("阶段步频训练")
+                        Text(sharedLocalized("stage.training_title"))
                             .font(.system(size: 24, weight: .bold, design: .rounded))
                             .foregroundStyle(Theme.phoneText)
                             .accessibilityIdentifier("stageTrainingSettingsTitle")
@@ -241,7 +244,7 @@ struct V3StageTrainingSettingsView: View {
                         Spacer()
 
                         Toggle(
-                            "启用阶段步频训练",
+                            phoneLocalized("phone.stage.toggle_accessibility"),
                             isOn: Binding(
                                 get: { configuration.isEnabled },
                                 set: setEnabled
@@ -263,7 +266,7 @@ struct V3StageTrainingSettingsView: View {
                 }
 
                 if configuration.isEnabled {
-                    Section("阶段") {
+                    Section {
                         ForEach($configuration.stages) { $stage in
                             if let index = configuration.stages.firstIndex(where: { $0.id == stage.id }) {
                                 V3StageTrainingStageRow(
@@ -279,38 +282,42 @@ struct V3StageTrainingSettingsView: View {
                             Button {
                                 configuration.appendStage()
                             } label: {
-                                Label("添加阶段", systemImage: "plus.circle")
+                                Label(phoneLocalized("phone.stage.add"), systemImage: "plus.circle")
                                     .font(.system(size: 20, weight: .semibold, design: .rounded))
                             }
-                            .foregroundStyle(.black)
-                            .tint(.black)
+                            .foregroundStyle(Theme.accent)
+                            .tint(Theme.accent)
                             .accessibilityIdentifier("stageTrainingAddStageButton")
                         }
+                    } header: {
+                        Text(sharedLocalized("stage.short_title"))
                     }
 
                     Section {
-                        Button("跑步预设") {
+                        Button(sharedLocalized("stage.running_preset")) {
                             configuration.applyRunningPreset()
                         }
                         .font(.system(size: 21, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.black)
-                        .tint(.black)
+                        .foregroundStyle(Theme.accent)
+                        .tint(Theme.accent)
                         .accessibilityIdentifier("stageTrainingRunningPresetButton")
                     }
+
                 }
             }
             .scrollContentBackground(.hidden)
             .scrollIndicators(.hidden)
-            .background(Theme.phoneBackground)
             .tint(Theme.accent)
+            .background(Theme.phoneBackground)
+            .preferredColorScheme(.light)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") {
+                    Button(sharedLocalized("common.done")) {
                         dismiss()
                     }
                     .font(.system(size: 20, weight: .bold, design: .rounded))
-                    .foregroundStyle(.black)
-                    .tint(.black)
+                    .foregroundStyle(Theme.accent)
+                    .tint(Theme.accent)
                     .accessibilityIdentifier("stageTrainingDoneButton")
                 }
             }
@@ -380,7 +387,7 @@ private struct V3StageTrainingStageRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 7) {
-                Text("阶段 \(index + 1)")
+                Text(phoneFormat("phone.stage.number", index + 1))
                     .font(.system(size: 17, weight: .semibold, design: .rounded))
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
@@ -396,11 +403,17 @@ private struct V3StageTrainingStageRow: View {
                     .onChange(of: minutesText) { _, _ in updateStageIfValid() }
                     .onSubmit { normalizeFields() }
                     .frame(width: 44, height: 38)
-                    .background(Color.white.opacity(0.9), in: RoundedRectangle(cornerRadius: 8))
-                    .accessibilityLabel("阶段 \(index + 1) 时长")
+                    .foregroundStyle(Theme.phoneText)
+                    .background(Theme.phoneSurfaceRaised, in: RoundedRectangle(cornerRadius: 8))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(Theme.phoneBorder, lineWidth: 1)
+                            .allowsHitTesting(false)
+                    }
+                    .accessibilityLabel(phoneFormat("phone.stage.duration_accessibility", index + 1))
                     .accessibilityIdentifier("stageTrainingDurationField_\(index)")
 
-                Text("分钟")
+                Text(phoneLocalized("phone.stage.minutes_unit"))
                     .font(.system(size: 15, weight: .medium, design: .rounded))
                     .foregroundStyle(Theme.phoneText.opacity(0.6))
 
@@ -412,11 +425,17 @@ private struct V3StageTrainingStageRow: View {
                     .onChange(of: bpmText) { _, _ in updateStageIfValid() }
                     .onSubmit { normalizeFields() }
                     .frame(width: 52, height: 38)
-                    .background(Color.white.opacity(0.9), in: RoundedRectangle(cornerRadius: 8))
-                    .accessibilityLabel("阶段 \(index + 1) 步频")
+                    .foregroundStyle(Theme.phoneText)
+                    .background(Theme.phoneSurfaceRaised, in: RoundedRectangle(cornerRadius: 8))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(Theme.phoneBorder, lineWidth: 1)
+                            .allowsHitTesting(false)
+                    }
+                    .accessibilityLabel(phoneFormat("phone.stage.bpm_accessibility", index + 1))
                     .accessibilityIdentifier("stageTrainingBPMField_\(index)")
 
-                Text("spm")
+                Text(sharedLocalized("common.spm"))
                     .font(.system(size: 14, weight: .medium, design: .rounded))
                     .foregroundStyle(Theme.phoneText.opacity(0.6))
 
@@ -426,12 +445,12 @@ private struct V3StageTrainingStageRow: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(!canDelete)
-                .accessibilityLabel("删除阶段 \(index + 1)")
+                .accessibilityLabel(phoneFormat("phone.stage.remove_accessibility", index + 1))
                 .accessibilityIdentifier("stageTrainingRemoveStageButton_\(index)")
             }
 
             if hasInvalidText {
-                Text("请输入 1–120 分钟、\(BPM.minimum)–\(BPM.maximum) spm")
+                Text(phoneFormat("phone.stage.validation", BPM.minimum, BPM.maximum))
                     .font(.system(size: 16, weight: .medium, design: .rounded))
                     .foregroundStyle(.red)
                     .accessibilityIdentifier("stageTrainingValidationMessage_\(index)")

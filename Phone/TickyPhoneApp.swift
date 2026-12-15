@@ -2,9 +2,242 @@ import Foundation
 import SwiftUI
 import TickyCore
 import TickyPhoneAudio
+import TickyLocalization
 
-private let savedWorkoutToast = "运动已保存"
 private let v2WorkoutMigrationCompletedKey = "ticky.v2WorkoutMigration.completed"
+
+func phoneLocalized(_ key: String.LocalizationValue) -> String {
+    String(localized: key, bundle: .main)
+}
+
+func phoneFormat(_ key: String.LocalizationValue, _ arguments: CVarArg...) -> String {
+    String(
+        format: phoneLocalized(key),
+        locale: .current,
+        arguments: arguments
+    )
+}
+
+func sharedLocalized(_ key: String.LocalizationValue) -> String {
+    String(localized: key, bundle: TickyLocalization.bundle)
+}
+
+func sharedFormat(_ key: String.LocalizationValue, _ arguments: CVarArg...) -> String {
+    String(
+        format: sharedLocalized(key),
+        locale: .current,
+        arguments: arguments
+    )
+}
+
+func localizedTimerTitle(_ timer: SingleStageSessionTimer) -> String {
+    switch timer {
+    case .off:
+        sharedLocalized("timer.off")
+    case .minutes(let minutes):
+        sharedFormat("timer.minutes", minutes)
+    }
+}
+
+func localizedRecordTitle(_ record: WorkoutRecord) -> String {
+    switch record.kind {
+    case .fixedCadence:
+        sharedFormat("record.fixed_title", record.bpm.value)
+    case .stageTraining:
+        sharedFormat("record.stage_title", record.stages.count)
+    case .runningPreset:
+        sharedFormat("record.running_preset_title", record.stages.count)
+    }
+}
+
+var phoneAppLocale: Locale {
+    Locale(identifier: Bundle.main.preferredLocalizations.first ?? "en")
+}
+
+enum TickyLineIcon {
+    case timer
+    case target
+    case history
+    case play
+    case pause
+    case settings
+    case close
+    case metronome
+    case run
+    case minus
+    case plus
+    case chevronRight
+    case stop
+}
+
+struct TickyLineIconView: View {
+    let kind: TickyLineIcon
+    var size: CGFloat = 16
+    var color: Color = Theme.phoneText
+    var lineWidth: CGFloat = 1.75
+
+    var body: some View {
+        Canvas { context, canvasSize in
+            let scale = min(canvasSize.width, canvasSize.height) / 24
+            var path = Path()
+
+            func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+                CGPoint(x: x * scale, y: y * scale)
+            }
+
+            func ellipse(_ x: CGFloat, _ y: CGFloat, _ radius: CGFloat) {
+                path.addEllipse(
+                    in: CGRect(
+                        x: (x - radius) * scale,
+                        y: (y - radius) * scale,
+                        width: radius * 2 * scale,
+                        height: radius * 2 * scale
+                    )
+                )
+            }
+
+            switch kind {
+            case .timer:
+                ellipse(12, 13.5, 7)
+                path.move(to: point(12, 6.5))
+                path.addLine(to: point(12, 13.5))
+                path.addLine(to: point(15, 15.5))
+                path.move(to: point(9, 3))
+                path.addLine(to: point(15, 3))
+            case .target:
+                ellipse(12, 12, 8)
+                ellipse(12, 12, 4.5)
+                ellipse(12, 12, 1)
+            case .history:
+                path.addArc(
+                    center: point(12.5, 12.5),
+                    radius: 7.5 * scale,
+                    startAngle: .degrees(-55),
+                    endAngle: .degrees(245),
+                    clockwise: false
+                )
+                path.move(to: point(4.6, 7.4))
+                path.addLine(to: point(5.2, 11.2))
+                path.addLine(to: point(8.8, 9.8))
+                path.move(to: point(12.5, 8.5))
+                path.addLine(to: point(12.5, 12.5))
+                path.addLine(to: point(15.5, 14.5))
+            case .play:
+                path.move(to: point(8, 5.5))
+                path.addLine(to: point(18.5, 12))
+                path.addLine(to: point(8, 18.5))
+                path.closeSubpath()
+            case .pause:
+                path.move(to: point(9, 6))
+                path.addLine(to: point(9, 18))
+                path.move(to: point(15, 6))
+                path.addLine(to: point(15, 18))
+            case .settings:
+                for index in 0..<16 {
+                    let angle = -Double.pi / 2 + Double(index) * .pi / 8
+                    let radius: CGFloat = index.isMultiple(of: 2) ? 7.2 : 5.8
+                    let gearPoint = CGPoint(
+                        x: 12 + CGFloat(cos(angle)) * radius,
+                        y: 12 + CGFloat(sin(angle)) * radius
+                    )
+                    let scaledPoint = CGPoint(x: gearPoint.x * scale, y: gearPoint.y * scale)
+                    if index == 0 {
+                        path.move(to: scaledPoint)
+                    } else {
+                        path.addLine(to: scaledPoint)
+                    }
+                }
+                path.closeSubpath()
+                ellipse(12, 12, 2.6)
+            case .close:
+                path.move(to: point(6.5, 6.5))
+                path.addLine(to: point(17.5, 17.5))
+                path.move(to: point(17.5, 6.5))
+                path.addLine(to: point(6.5, 17.5))
+            case .metronome:
+                path.move(to: point(7, 21))
+                path.addLine(to: point(9.2, 4))
+                path.addLine(to: point(14.8, 4))
+                path.addLine(to: point(17, 21))
+                path.addLine(to: point(7, 21))
+                path.move(to: point(12, 20))
+                path.addLine(to: point(16.5, 7))
+                ellipse(16.5, 7, 1.2)
+                path.move(to: point(9.5, 16))
+                path.addLine(to: point(15.3, 16))
+            case .run:
+                ellipse(16.5, 4.5, 2)
+                path.move(to: point(14.5, 7))
+                path.addLine(to: point(10.5, 12.5))
+                path.move(to: point(11.5, 9.5))
+                path.addLine(to: point(7, 11))
+                path.move(to: point(11.5, 9.5))
+                path.addLine(to: point(15, 10.5))
+                path.move(to: point(10.5, 12.5))
+                path.addLine(to: point(7, 19.5))
+                path.move(to: point(10.5, 12.5))
+                path.addLine(to: point(15.5, 17))
+                path.addLine(to: point(18, 17))
+            case .minus:
+                path.move(to: point(6, 12))
+                path.addLine(to: point(18, 12))
+            case .plus:
+                path.move(to: point(6, 12))
+                path.addLine(to: point(18, 12))
+                path.move(to: point(12, 6))
+                path.addLine(to: point(12, 18))
+            case .chevronRight:
+                path.move(to: point(9, 6))
+                path.addLine(to: point(15, 12))
+                path.addLine(to: point(9, 18))
+            case .stop:
+                path.addRoundedRect(
+                    in: CGRect(x: 7 * scale, y: 7 * scale, width: 10 * scale, height: 10 * scale),
+                    cornerSize: CGSize(width: 1.5 * scale, height: 1.5 * scale)
+                )
+            }
+
+            context.stroke(
+                path,
+                with: .color(color),
+                style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round)
+            )
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+}
+
+struct TickyGlyphTile: View {
+    let kind: TickyLineIcon
+    let tint: Color
+    let iconColor: Color
+    var size: CGFloat = 38
+    var iconSize: CGFloat = 18
+
+    var body: some View {
+        TickyLineIconView(
+            kind: kind,
+            size: iconSize,
+            color: iconColor,
+            lineWidth: 1.8
+        )
+        .frame(width: size, height: size)
+        .background(tint.opacity(0.16), in: RoundedRectangle(cornerRadius: size * 0.3))
+        .overlay {
+            RoundedRectangle(cornerRadius: size * 0.3)
+                .stroke(tint.opacity(0.2), lineWidth: 1)
+        }
+        .shadow(color: Theme.phoneText.opacity(0.04), radius: 4, y: 2)
+    }
+}
+
+private struct WeeklyRhythmDay: Identifiable {
+    let id: Int
+    let label: String
+    let count: Int
+    let isToday: Bool
+}
 
 @main
 struct TickyPhoneApp: App {
@@ -147,7 +380,7 @@ private struct PhoneTabShell: View {
                     workoutCoordinator: workoutCoordinator
                 )
                     .tabItem {
-                        Label("首页", systemImage: "house")
+                        Label(phoneLocalized("phone.tab.home"), systemImage: "house")
                     }
                     .tag(PhoneTab.home)
 
@@ -156,11 +389,12 @@ private struct PhoneTabShell: View {
                     restore: restore
                 )
                     .tabItem {
-                        Label("记录", systemImage: "list.bullet.rectangle")
+                        Label(phoneLocalized("phone.tab.records"), systemImage: "list.bullet.rectangle")
                     }
                     .tag(PhoneTab.records)
             }
             .tint(Theme.accent)
+            .preferredColorScheme(.light)
 
             if let toastMessage = workoutRuntime.toastMessage ?? configurationRestoreToast {
                 Text(toastMessage)
@@ -203,7 +437,7 @@ private struct PhoneTabShell: View {
     }
 
     private func showConfigurationRestoreToast() {
-        configurationRestoreToast = "配置切换成功"
+        configurationRestoreToast = phoneLocalized("phone.home.configuration_restore_toast")
         let token = UUID()
         configurationRestoreToastToken = token
         Task { @MainActor in
@@ -234,7 +468,7 @@ private struct PhoneHomeView: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            Color.white.ignoresSafeArea()
+            Theme.phoneBackground.ignoresSafeArea()
 
             if let error = session.error {
                 playbackErrorView(error: error)
@@ -280,7 +514,7 @@ private struct PhoneHomeView: View {
                         workoutCoordinator: workoutCoordinator
                     )
                 } else {
-                    Color.white
+                    Theme.phoneBackground
                         .ignoresSafeArea()
                         .overlay {
                             ProgressView()
@@ -298,48 +532,226 @@ private struct PhoneHomeView: View {
 
     private var standbyView: some View {
         ScrollView {
-            VStack(spacing: 24) {
-                VStack(spacing: 4) {
-                    Text(stageTrainingConfiguration.isEnabled ? "阶段步频训练" : "固定步频")
-                        .font(.system(size: 14, weight: .semibold, design: .rounded))
-                        .foregroundStyle(Theme.phoneText.opacity(0.56))
-                }
-                .padding(.top, 10)
+            VStack(spacing: 0) {
+                Text(stageTrainingConfiguration.isEnabled ? sharedLocalized("stage.training_title") : phoneLocalized("phone.mode.fixed_cadence"))
+                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                    .tracking(0.8)
+                    .foregroundStyle(Theme.phoneSecondaryText)
+                    .padding(.horizontal, 11)
+                    .frame(height: 26)
+                    .background(Theme.phoneSurface, in: Capsule())
+                    .overlay {
+                        Capsule()
+                            .stroke(Theme.phoneBorder, lineWidth: 1)
+                    }
+                    .padding(.top, 10)
 
                 V3StageTrainingHomeSection(
                     configuration: $stageTrainingConfiguration,
                     session: session,
                     openSettings: { showingStageTrainingSettings = true }
                 )
+                .padding(.top, 16)
 
-                HStack(alignment: .center, spacing: 16) {
-                    if !stageTrainingConfiguration.isEnabled {
-                        bpmAdjustmentButton(
-                            systemName: "minus",
-                            label: "减少 spm",
-                            identifier: "bpmDecreaseButton",
-                            target: fixedBPM - 1
-                        )
-                    }
+                weeklyRhythmStrip
+                    .padding(.top, 18)
 
-                    ViewThatFits(in: .horizontal) {
-                        cadenceDisplay(fontSize: 72)
-                        cadenceDisplay(fontSize: 62)
-                        cadenceDisplay(fontSize: 52)
-                    }
-                    .layoutPriority(1)
+                standbyPanel
+                    .padding(.top, 28)
 
-                    if !stageTrainingConfiguration.isEnabled {
-                        bpmAdjustmentButton(
-                            systemName: "plus",
-                            label: "增加 spm",
-                            identifier: "bpmIncreaseButton",
-                            target: fixedBPM + 1
-                        )
+                Spacer(minLength: 28)
+            }
+            .padding(.horizontal, 24)
+        }
+        .scrollIndicators(.hidden)
+    }
+
+    private var standbyPanel: some View {
+        VStack(spacing: 0) {
+            cadencePanelHeader
+
+            cadenceSection
+                .padding(.top, 10)
+
+            trainingContextCard
+                .padding(.top, 20)
+
+            startButton
+                .padding(.top, 18)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 17)
+        .padding(.bottom, 20)
+        .background(Theme.phoneSurface, in: RoundedRectangle(cornerRadius: 30))
+        .overlay {
+            RoundedRectangle(cornerRadius: 30)
+                .stroke(Theme.phoneBorder, lineWidth: 1)
+        }
+    }
+
+    private var cadencePanelHeader: some View {
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(phoneLocalized("phone.home.current_cadence"))
+                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                    .tracking(0.6)
+                    .foregroundStyle(Theme.phoneSecondaryText)
+
+                Text(stageTrainingConfiguration.isEnabled ? phoneLocalized("phone.home.varies_by_stage") : phoneLocalized("phone.mode.fixed_cadence"))
+                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                    .foregroundStyle(Theme.phoneText.opacity(0.72))
+            }
+
+            Spacer()
+
+            HStack(spacing: 5) {
+                Circle()
+                    .fill(Theme.accent)
+                    .frame(width: 6, height: 6)
+
+                Text(phoneLocalized("phone.home.stable"))
+                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+            }
+            .foregroundStyle(Theme.phoneMintInk)
+            .padding(.horizontal, 9)
+            .frame(height: 26)
+            .background(Theme.accent.opacity(0.14), in: Capsule())
+        }
+        .padding(.horizontal, 4)
+    }
+
+    private var weeklyRhythmStrip: some View {
+        let days = weeklyRhythmDays
+        let summary = weeklyRhythmSummary(for: days)
+
+        return HStack(alignment: .bottom, spacing: 14) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(phoneLocalized("phone.home.weekly_rhythm"))
+                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                    .tracking(0.7)
+                    .foregroundStyle(Theme.phoneSecondaryText)
+
+                Text(summary)
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .foregroundStyle(Theme.phoneText)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.82)
+                    .accessibilityIdentifier("homeRecentTrainingSummary")
+            }
+
+            Spacer(minLength: 8)
+
+            HStack(alignment: .bottom, spacing: 8) {
+                ForEach(days) { day in
+                    VStack(spacing: 5) {
+                        RoundedRectangle(cornerRadius: 2.5)
+                            .fill(weeklyBarColor(for: day))
+                            .frame(width: 5, height: weeklyBarHeight(for: day.count))
+                            .frame(height: 24, alignment: .bottom)
+
+                        Text(day.label)
+                            .font(.system(size: 9, weight: .semibold, design: .rounded))
+                            .foregroundStyle(
+                                day.isToday ? Theme.phoneMintInk : Theme.phoneSecondaryText
+                            )
                     }
+                    .accessibilityLabel(phoneFormat("phone.home.weekly_accessibility", day.label, day.count))
+                }
+            }
+        }
+        .padding(.horizontal, 4)
+        .padding(.bottom, 11)
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(Theme.phoneBorder)
+                .frame(height: 1)
+        }
+    }
+
+    private var weeklyRhythmDays: [WeeklyRhythmDay] {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: Date())
+        let labels = [
+            phoneLocalized("phone.weekday.sun"),
+            phoneLocalized("phone.weekday.mon"),
+            phoneLocalized("phone.weekday.tue"),
+            phoneLocalized("phone.weekday.wed"),
+            phoneLocalized("phone.weekday.thu"),
+            phoneLocalized("phone.weekday.fri"),
+            phoneLocalized("phone.weekday.sat"),
+        ]
+
+        return (-6...0).compactMap { offset in
+            guard let date = calendar.date(byAdding: .day, value: offset, to: today) else {
+                return nil
+            }
+            let count = workoutRuntime.records.filter {
+                calendar.isDate($0.date, inSameDayAs: date)
+            }.count
+            let weekday = calendar.component(.weekday, from: date)
+            return WeeklyRhythmDay(
+                id: offset + 6,
+                label: labels[weekday - 1],
+                count: count,
+                isToday: offset == 0
+            )
+        }
+    }
+
+    private func weeklyRhythmSummary(for days: [WeeklyRhythmDay]) -> String {
+        let count = days.reduce(0) { $0 + $1.count }
+        let trainedToday = (days.last?.count ?? 0) > 0
+        if trainedToday {
+            return phoneFormat("phone.home.weekly_summary_trained", count)
+        }
+        return phoneFormat("phone.home.weekly_summary_not_started", count)
+    }
+
+    private func weeklyBarHeight(for count: Int) -> CGFloat {
+        guard count > 0 else { return 5 }
+        return min(24, 8 + CGFloat(count) * 4)
+    }
+
+    private func weeklyBarColor(for day: WeeklyRhythmDay) -> Color {
+        if day.isToday { return Theme.accent }
+        guard day.count > 0 else { return Theme.phoneText.opacity(0.13) }
+        let palette = [Theme.phoneCoral, Theme.phoneSky, Theme.phoneLavender]
+        return palette[day.id % palette.count]
+    }
+
+    private var cadenceSection: some View {
+        VStack(spacing: 18) {
+            HStack(alignment: .center, spacing: 16) {
+                if !stageTrainingConfiguration.isEnabled {
+                    RepeatingBPMButton(
+                        icon: .minus,
+                        label: phoneLocalized("phone.cadence.decrease"),
+                        identifier: "bpmDecreaseButton",
+                        action: { setFixedBPM(fixedBPM - 1) }
+                    )
                 }
 
+                ViewThatFits(in: .horizontal) {
+                    cadenceDisplay(fontSize: 82)
+                    cadenceDisplay(fontSize: 70)
+                    cadenceDisplay(fontSize: 58)
+                }
+                .layoutPriority(1)
+
                 if !stageTrainingConfiguration.isEnabled {
+                    RepeatingBPMButton(
+                        icon: .plus,
+                        label: phoneLocalized("phone.cadence.increase"),
+                        identifier: "bpmIncreaseButton",
+                        action: { setFixedBPM(fixedBPM + 1) }
+                    )
+                }
+            }
+            .frame(maxWidth: .infinity)
+
+            if !stageTrainingConfiguration.isEnabled {
+                VStack(spacing: 8) {
                     Slider(
                         value: bpmSliderBinding,
                         in: 0...1,
@@ -348,80 +760,59 @@ private struct PhoneHomeView: View {
                     .tint(Theme.accent)
                     .accessibilityLabel("spm")
                     .accessibilityIdentifier("bpmSlider")
-                    .padding(.horizontal, 8)
 
-                    timerSection
+                    bpmRuler
                 }
-
-                Button {
-                    Task { await startStandbyWorkout() }
-                } label: {
-                    Text("开始")
-                        .font(.system(size: 19, weight: .semibold, design: .rounded))
-                        .foregroundStyle(Theme.onAccent)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 56)
-                        .background(Theme.accent, in: Capsule())
-                }
-                .buttonStyle(.plain)
-                .disabled(isStartingWorkout)
-                .accessibilityIdentifier(
-                    stageTrainingConfiguration.isEnabled
-                        ? "stageTrainingStartButton"
-                        : "startButton"
-                )
-                .padding(.top, 12)
-
-                Spacer(minLength: 20)
+                .frame(maxWidth: 280)
             }
-            .padding(.horizontal, 28)
         }
     }
 
-    private var timerSection: some View {
-        VStack(spacing: 14) {
-            HStack(spacing: 10) {
-                ForEach(timerShortcuts, id: \.0) { title, timer in
-                    Button(title) {
-                        session.setSingleStageTimer(timer)
-                    }
-                    .font(.system(size: 16, weight: .semibold, design: .rounded))
-                    .foregroundStyle(
-                        session.singleStageTimer == timer
-                            ? Theme.onAccent
-                            : Theme.phoneText.opacity(0.72)
-                    )
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 38)
-                    .background(
-                        session.singleStageTimer == timer
-                            ? Theme.accent
-                            : Color(white: 0.95),
-                        in: Capsule()
-                    )
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier(timerShortcutIdentifier(timer))
-                }
-            }
+    private var startButton: some View {
+        Button {
+            Task { await startStandbyWorkout() }
+        } label: {
+            VStack(spacing: 7) {
+                ZStack {
+                    Circle()
+                        .fill(Theme.phoneText)
+                        .frame(width: 64, height: 64)
 
-            Button {
-                showingTimerSelection = true
-            } label: {
-                HStack {
-                    Image(systemName: "timer")
-                    Text("单段计时 \(session.singleStageTimer.title)")
-                    Spacer()
-                    Image(systemName: "chevron.right")
+                    Circle()
+                        .stroke(Theme.accent, lineWidth: 3)
+                        .frame(width: 64, height: 64)
+
+                    TickyLineIconView(kind: .play, size: 23, color: .white, lineWidth: 1.75)
                 }
-                .font(.system(size: 17, weight: .semibold, design: .rounded))
-                .foregroundStyle(Theme.phoneText)
-                .padding(.horizontal, 18)
-                .frame(height: 48)
-                .background(Color(white: 0.97), in: RoundedRectangle(cornerRadius: 14))
+                .frame(width: 64, height: 64)
+                .shadow(color: Theme.phoneText.opacity(0.14), radius: 8, y: 5)
+                .contentShape(Circle())
+
+                Text(phoneLocalized("phone.home.start"))
+                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                    .foregroundStyle(Theme.phoneText)
+
+                Text(startButtonHint)
+                    .font(.system(size: 10, weight: .medium, design: .rounded))
+                    .foregroundStyle(Theme.phoneSecondaryText)
             }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("sessionTimerPicker")
         }
+        .buttonStyle(.plain)
+        .disabled(isStartingWorkout)
+        .opacity(isStartingWorkout ? 0.45 : 1)
+        .accessibilityLabel(phoneLocalized("phone.home.start_accessibility"))
+        .accessibilityIdentifier(
+            stageTrainingConfiguration.isEnabled
+                ? "stageTrainingStartButton"
+                : "startButton"
+        )
+    }
+
+    private var startButtonHint: String {
+        if stageTrainingConfiguration.isEnabled {
+            return phoneFormat("phone.home.start_hint_stages", stageTrainingConfiguration.stages.count)
+        }
+        return phoneFormat("phone.home.start_hint_fixed", fixedBPM)
     }
 
     private func cadenceDisplay(fontSize: CGFloat) -> some View {
@@ -437,7 +828,7 @@ private struct PhoneHomeView: View {
 
             Text(verbatim: "spm")
                 .font(.system(size: 18, weight: .semibold, design: .rounded))
-                .foregroundStyle(Theme.phoneText.opacity(0.5))
+                .foregroundStyle(Theme.phoneSecondaryText)
                 .lineLimit(1)
                 .layoutPriority(2)
                 .fixedSize(horizontal: true, vertical: false)
@@ -446,33 +837,178 @@ private struct PhoneHomeView: View {
         .fixedSize(horizontal: true, vertical: false)
     }
 
-    private var timerShortcuts: [(String, SingleStageSessionTimer)] {
-        [
-            ("关", .off),
-            ("15", .minutes(15)),
-            ("20", .minutes(20)),
-            ("30", .minutes(30)),
-        ]
+    private var timerContextValue: String {
+        if case .minutes(let minutes) = session.singleStageTimer {
+            return sharedFormat("timer.minutes", minutes)
+        }
+        return phoneLocalized("phone.timer.unset")
     }
 
-    private func bpmAdjustmentButton(
-        systemName: String,
-        label: String,
-        identifier: String,
-        target: Int
-    ) -> some View {
-        Button {
-            setFixedBPM(target)
-        } label: {
-            Image(systemName: systemName)
-                .font(.system(size: 20, weight: .bold))
-                .foregroundStyle(Theme.onAccent)
-                .frame(width: 52, height: 52)
-                .background(Theme.accent, in: Circle())
+    private var trainingContextCard: some View {
+        HStack(spacing: 0) {
+            if stageTrainingConfiguration.isEnabled {
+                trainingContextCell(
+                    icon: .run,
+                    value: phoneFormat("phone.context.stage_count", stageTrainingConfiguration.stages.count),
+                    label: sharedLocalized("stage.short_title"),
+                    isActive: true
+                )
+            } else {
+                Button {
+                    showingTimerSelection = true
+                } label: {
+                    trainingContextCell(
+                        icon: .timer,
+                        value: timerContextValue,
+                        label: phoneLocalized("phone.context.timer"),
+                        isActive: session.singleStageTimer != .off
+                    )
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(phoneFormat("phone.timer.picker_accessibility", localizedTimerTitle(session.singleStageTimer)))
+                .accessibilityIdentifier("sessionTimerPicker")
+            }
+
+            contextDivider
+
+            trainingContextCell(
+                icon: .target,
+                value: stageTrainingConfiguration.isEnabled
+                    ? sharedFormat("common.minutes", stageTrainingConfiguration.summary?.totalMinutes ?? 0)
+                    : "\(fixedBPM) spm",
+                label: stageTrainingConfiguration.isEnabled ? phoneLocalized("phone.context.total_duration") : phoneLocalized("phone.context.target")
+            )
+
+            contextDivider
+
+            trainingContextCell(
+                icon: .history,
+                value: workoutRuntime.records.first.map {
+                    formattedContextDuration($0.durationSeconds)
+                } ?? phoneLocalized("phone.context.no_previous"),
+                label: phoneLocalized("phone.context.last")
+            )
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
-        .accessibilityIdentifier(identifier)
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 11)
+        .background(Theme.phoneSurfaceRaised, in: RoundedRectangle(cornerRadius: 18))
+        .overlay {
+            RoundedRectangle(cornerRadius: 18)
+                .stroke(Theme.phoneBorder, lineWidth: 1)
+        }
+    }
+
+    private func trainingContextCell(
+        icon: TickyLineIcon,
+        value: String,
+        label: String,
+        isActive: Bool = false
+    ) -> some View {
+        let style = contextGlyphStyle(for: icon)
+
+        return HStack(spacing: 7) {
+            TickyGlyphTile(
+                kind: icon,
+                tint: style.tint,
+                iconColor: style.icon,
+                size: 32,
+                iconSize: 16
+            )
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text(label)
+                    .font(.system(size: 10, weight: .medium, design: .rounded))
+                    .foregroundStyle(
+                        isActive ? Theme.phoneMintInk : Theme.phoneSecondaryText
+                    )
+
+                Text(value)
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .foregroundStyle(Theme.phoneText)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func contextGlyphStyle(for icon: TickyLineIcon) -> (tint: Color, icon: Color) {
+        switch icon {
+        case .timer:
+            (Theme.phoneCoral, Theme.phoneCoralInk)
+        case .target:
+            (Theme.phoneSky, Theme.phoneSkyInk)
+        case .history:
+            (Theme.phoneLavender, Theme.phoneLavenderInk)
+        case .run:
+            (Theme.accent, Theme.phoneMintInk)
+        default:
+            (Theme.phoneSurfaceRaised, Theme.phoneSecondaryText)
+        }
+    }
+
+    private var contextDivider: some View {
+        Rectangle()
+            .fill(Theme.phoneBorder)
+            .frame(width: 1, height: 38)
+    }
+
+    private func formattedContextDuration(_ duration: TimeInterval) -> String {
+        let seconds = max(0, Int(duration.rounded(.down)))
+        let minutes = seconds / 60
+        if minutes >= 60 {
+            return String(format: "%d:%02d:%02d", minutes / 60, minutes % 60, seconds % 60)
+        }
+        return String(format: "%02d:%02d", minutes, seconds % 60)
+    }
+
+    private var bpmRuler: some View {
+        GeometryReader { proxy in
+            let width = proxy.size.width
+
+            ZStack(alignment: .topLeading) {
+                Canvas { context, size in
+                    for bpm in stride(
+                        from: BPM.fixedCadenceMinimum,
+                        through: BPM.maximum,
+                        by: 5
+                    ) {
+                        let x = CGFloat(bpmSliderPosition(for: bpm)) * size.width
+                        let isMajor = bpm.isMultiple(of: 20)
+                        let tick = CGRect(
+                            x: x - (isMajor ? 0.75 : 0.5),
+                            y: 0,
+                            width: isMajor ? 1.5 : 1,
+                            height: isMajor ? 10 : 6
+                        )
+                        context.fill(
+                            Path(roundedRect: tick, cornerRadius: 0.5),
+                            with: .color(Theme.phoneText.opacity(isMajor ? 0.4 : 0.18))
+                        )
+                    }
+                }
+                .frame(height: 12)
+
+                ForEach([80, 120, 180, 240], id: \.self) { bpm in
+                    Text(verbatim: "\(bpm)")
+                        .font(.system(size: 10, weight: .medium, design: .rounded))
+                        .foregroundStyle(Theme.phoneSecondaryText)
+                        .position(
+                            x: min(
+                                max(
+                                    CGFloat(bpmSliderPosition(for: bpm)) * width,
+                                    14
+                                ),
+                                width - 14
+                            ),
+                            y: 21
+                        )
+                }
+            }
+        }
+        .frame(height: 30)
     }
 
     private func setFixedBPM(_ value: Int) {
@@ -547,7 +1083,7 @@ private struct PhoneHomeView: View {
         case .adoptedWatchWorkout:
             isCountingDown = false
             showingWorkoutFlow = true
-            showToast("已同步 Apple Watch 当前运动")
+            showToast(phoneLocalized("phone.home.watch_workout_synced"))
         case .alreadyActive, .invalidSnapshot:
             break
         }
@@ -566,7 +1102,7 @@ private struct PhoneHomeView: View {
         guard showingWorkoutFlow else { return }
         showingWorkoutFlow = false
         isCountingDown = false
-        showToast(savedWorkoutToast)
+        showToast(sharedLocalized("workout.saved_toast"))
     }
 
     private func showToast(_ message: String) {
@@ -580,25 +1116,16 @@ private struct PhoneHomeView: View {
         }
     }
 
-    private func timerShortcutIdentifier(_ timer: SingleStageSessionTimer) -> String {
-        switch timer {
-        case .off:
-            "sessionTimerShortcutOff"
-        case .minutes(let minutes):
-            "sessionTimerShortcut\(minutes)"
-        }
-    }
-
     private func playbackErrorView(error: MetronomeSessionError) -> some View {
         VStack(spacing: 18) {
             Spacer()
 
-            Text("请连接耳机")
+            Text(sharedLocalized("audio.connect_headphones"))
                 .font(.system(size: 22, weight: .semibold, design: .rounded))
                 .foregroundStyle(Theme.phoneText)
                 .accessibilityIdentifier("audioRouteError")
 
-            Button("重试") {
+            Button(sharedLocalized("common.retry")) {
                 session.retry()
             }
             .font(.system(size: 16, weight: .semibold, design: .rounded))
@@ -608,7 +1135,7 @@ private struct PhoneHomeView: View {
             .background(Theme.accent, in: Capsule())
             .accessibilityIdentifier("retryButton")
 
-            Button("返回", action: session.dismissError)
+            Button(sharedLocalized("common.back"), action: session.dismissError)
                 .font(.system(size: 15, weight: .medium, design: .rounded))
                 .foregroundStyle(Theme.phoneText.opacity(0.6))
                 .accessibilityIdentifier("returnButton")
@@ -620,6 +1147,85 @@ private struct PhoneHomeView: View {
 
 }
 
+private struct RepeatingBPMButton: View {
+    let icon: TickyLineIcon
+    let label: String
+    let identifier: String
+    let action: () -> Void
+
+    @State private var repeatTask: Task<Void, Never>?
+    @State private var didRepeat = false
+    @State private var repeatSession = UUID()
+
+    var body: some View {
+        Button {
+            guard !didRepeat else { return }
+            action()
+        } label: {
+            TickyLineIconView(kind: icon, size: 14, color: Theme.phoneText)
+                .frame(width: 28, height: 28)
+                .overlay {
+                    Circle()
+                        .stroke(Theme.phoneText.opacity(0.7), lineWidth: 1.5)
+                }
+                .frame(width: 44, height: 44)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .onLongPressGesture(
+            minimumDuration: 0.38,
+            maximumDistance: 18,
+            pressing: { isPressing in
+                if isPressing {
+                    startRepeating()
+                } else {
+                    stopRepeating()
+                }
+            },
+            perform: {}
+        )
+        .accessibilityLabel(label)
+        .accessibilityIdentifier(identifier)
+    }
+
+    private func startRepeating() {
+        repeatTask?.cancel()
+        didRepeat = false
+        let session = UUID()
+        repeatSession = session
+        repeatTask = Task { @MainActor in
+            do {
+                try await Task.sleep(for: .milliseconds(380))
+            } catch {
+                return
+            }
+
+            guard repeatSession == session else { return }
+            didRepeat = true
+            while !Task.isCancelled {
+                action()
+                do {
+                    try await Task.sleep(for: .milliseconds(100))
+                } catch {
+                    return
+                }
+            }
+        }
+    }
+
+    private func stopRepeating() {
+        repeatTask?.cancel()
+        repeatTask = nil
+
+        let session = repeatSession
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(350))
+            guard repeatSession == session, repeatTask == nil else { return }
+            didRepeat = false
+        }
+    }
+}
+
 private struct PhoneCountdownView: View {
     let onFinished: () -> Void
 
@@ -628,7 +1234,7 @@ private struct PhoneCountdownView: View {
 
     var body: some View {
         ZStack {
-            Color.white.ignoresSafeArea()
+            Theme.phoneBackground.ignoresSafeArea()
 
             VStack(spacing: 26) {
                 ZStack {
@@ -648,7 +1254,7 @@ private struct PhoneCountdownView: View {
                         .accessibilityIdentifier("countdownValue")
                 }
 
-                Text("准备开始")
+                Text(phoneLocalized("phone.countdown.prepare"))
                     .font(.system(size: 17, weight: .semibold, design: .rounded))
                     .foregroundStyle(Theme.phoneText.opacity(0.58))
             }
@@ -691,23 +1297,21 @@ private struct PhoneWorkoutView: View {
                         )
                             .padding(.top, 8)
 
-                        Spacer(minLength: 16)
-
                         metricGrid
-
-                        Spacer(minLength: 18)
+                            .padding(.top, 14)
 
                         if session.state == .paused,
                            session.completionDecision == nil {
                             pausedCadenceAdjustment
+                                .padding(.top, 12)
                                 .transition(.opacity.combined(with: .move(edge: .bottom)))
                         }
 
-                        VStack(spacing: 12) {
-                            controls
-                            workoutPagerIndicator
-                        }
-                        .padding(.bottom, max(10, proxy.safeAreaInsets.bottom))
+                        Spacer(minLength: 24)
+
+                        controls
+                            .frame(maxWidth: .infinity)
+                            .padding(.bottom, max(56, proxy.safeAreaInsets.bottom + 32))
                     }
                     .padding(.horizontal, 24)
                 }
@@ -722,15 +1326,16 @@ private struct PhoneWorkoutView: View {
         .animation(.easeInOut(duration: 0.18), value: session.state)
         .preferredColorScheme(.light)
         .confirmationDialog(
-            "结束本次运动？",
+            sharedLocalized("workout.end_confirmation_title"),
             isPresented: Binding(
                 get: { workoutCoordinator.isEndConfirmationPresented },
                 set: { if !$0 { workoutCoordinator.cancelEnd() } }
             ),
             titleVisibility: .visible
         ) {
-            Button("结束并保存", role: .destructive, action: endWorkout)
-            Button("取消", role: .cancel) {}
+            Button(sharedLocalized("workout.end_and_save"), role: .destructive, action: endWorkout)
+                .accessibilityIdentifier("confirmEndAndSaveButton")
+            Button(sharedLocalized("common.cancel"), role: .cancel) {}
         }
         .task(id: session.state) {
             guard session.state == .playing else { return }
@@ -756,14 +1361,14 @@ private struct PhoneWorkoutView: View {
                     .foregroundStyle(Theme.phoneText)
                     .accessibilityIdentifier("completionDecisionTitle")
 
-                Text("要继续运动吗？")
+                Text(sharedLocalized("workout.continue_confirmation_title"))
                     .font(.system(size: 17, weight: .medium, design: .rounded))
                     .foregroundStyle(Theme.phoneText.opacity(0.68))
                     .accessibilityIdentifier("completionDecisionQuestion")
 
                 Spacer()
 
-                Button("继续运动") {
+                Button(sharedLocalized("workout.continue")) {
                     resolveCompletion(.continueWorkout)
                 }
                 .font(.system(size: 17, weight: .semibold, design: .rounded))
@@ -773,7 +1378,7 @@ private struct PhoneWorkoutView: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("continueWorkoutButton")
 
-                Button("结束并保存") {
+                Button(sharedLocalized("workout.end_and_save")) {
                     resolveCompletion(.finishAndSave)
                 }
                 .font(.system(size: 17, weight: .semibold, design: .rounded))
@@ -789,33 +1394,128 @@ private struct PhoneWorkoutView: View {
     }
 
     private func topSection(elapsedSeconds: TimeInterval) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Image(systemName: "metronome")
-                .font(.system(size: 25, weight: .bold))
-                .foregroundStyle(Theme.onAccent)
-                .frame(width: 52, height: 52)
-                .background(Theme.accent, in: RoundedRectangle(cornerRadius: 13))
-                .accessibilityIdentifier("workoutAppIcon")
+        VStack(spacing: 0) {
+            HStack(alignment: .center, spacing: 10) {
+                statusBadge
+
+                Spacer(minLength: 8)
+
+                if let progress = stageProgressText {
+                    Text(progress)
+                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        .foregroundStyle(Theme.phoneLavenderInk)
+                        .lineLimit(1)
+                        .padding(.horizontal, 10)
+                        .frame(height: 26)
+                        .background(Theme.phoneLavender.opacity(0.14), in: Capsule())
+                        .accessibilityIdentifier("stageTrainingProgress")
+                }
+            }
+            .padding(.horizontal, 2)
+            .padding(.top, 8)
+
+            Text(sharedLocalized("workout.elapsed"))
+                .font(.system(size: 10, weight: .bold, design: .rounded))
+                .tracking(1.2)
+                .foregroundStyle(Theme.phoneSecondaryText)
+                .padding(.top, 22)
 
             Text(formattedWorkoutTime(elapsedSeconds))
                 .font(.system(size: 54, weight: .bold, design: .rounded))
                 .foregroundStyle(Theme.workoutTime)
                 .monospacedDigit()
                 .minimumScaleFactor(0.7)
+                .frame(maxWidth: .infinity)
+                .padding(.top, 2)
                 .accessibilityIdentifier("workoutTotalTime")
 
-            ViewThatFits(in: .horizontal) {
-                workoutCadenceDisplay(fontSize: 58)
-                workoutCadenceDisplay(fontSize: 50)
-                workoutCadenceDisplay(fontSize: 42)
-            }
-            .frame(maxWidth: .infinity)
+            cadenceSummaryCard
+                .padding(.top, 18)
         }
-        .padding(.top, 14)
+        .frame(maxWidth: .infinity)
+    }
+
+    private var statusBadge: some View {
+        let isPlaying = session.state == .playing
+        let title = sharedLocalized(isPlaying ? "workout.status_playing" : "workout.status_paused")
+        let color = isPlaying ? Theme.accent : Theme.phoneCoral
+
+        return HStack(spacing: 6) {
+            Circle()
+                .fill(color)
+                .frame(width: 6, height: 6)
+
+            Text(title)
+                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                .lineLimit(1)
+        }
+        .foregroundStyle(isPlaying ? Theme.phoneMintInk : Theme.phoneCoralInk)
+        .padding(.horizontal, 10)
+        .frame(height: 26)
+        .background(color.opacity(0.13), in: Capsule())
+    }
+
+    private var stageProgressText: String? {
+        guard let snapshot = session.executionSnapshot,
+              snapshot.mode == .stageTraining,
+              !snapshot.stages.isEmpty else {
+            return nil
+        }
+        let index = min(session.activeStageIndex, snapshot.stages.count - 1)
+        return sharedFormat("workout.stage_sequence", index + 1, snapshot.stages.count)
+    }
+
+    private var cadenceSummaryCard: some View {
+        HStack(spacing: 12) {
+            TickyLineIconView(kind: .metronome, size: 22, color: Theme.onAccent, lineWidth: 1.8)
+                .frame(width: 42, height: 42)
+                .background(Theme.accent, in: RoundedRectangle(cornerRadius: 12))
+                .accessibilityIdentifier("workoutAppIcon")
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(phoneLocalized("phone.home.current_cadence"))
+                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                    .tracking(0.6)
+                    .foregroundStyle(Theme.phoneSecondaryText)
+
+                workoutCadenceDisplay(fontSize: 34)
+            }
+
+            Spacer(minLength: 6)
+
+            cadenceSignal
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .background(Theme.phoneSurface, in: RoundedRectangle(cornerRadius: 22))
+        .overlay {
+            RoundedRectangle(cornerRadius: 22)
+                .stroke(Theme.phoneBorder, lineWidth: 1)
+        }
+    }
+
+    private var cadenceSignal: some View {
+        HStack(spacing: 8) {
+            HStack(alignment: .bottom, spacing: 3) {
+                ForEach(Array([8, 14, 20, 14].enumerated()), id: \.offset) { _, height in
+                    Capsule()
+                        .fill(Theme.accent.opacity(0.7))
+                        .frame(width: 3, height: CGFloat(height))
+                }
+            }
+            .frame(height: 20, alignment: .bottom)
+
+            Text(phoneLocalized("phone.home.stable"))
+                .font(.system(size: 10, weight: .semibold, design: .rounded))
+                .foregroundStyle(Theme.phoneMintInk)
+        }
+        .padding(.horizontal, 8)
+        .frame(height: 28)
+        .background(Theme.accent.opacity(0.12), in: Capsule())
     }
 
     private func workoutCadenceDisplay(fontSize: CGFloat) -> some View {
-        HStack(alignment: .lastTextBaseline, spacing: 6) {
+        HStack(alignment: .lastTextBaseline, spacing: 5) {
             Text(verbatim: "\(session.bpm.value)")
                 .font(.system(size: fontSize, weight: .bold, design: .rounded))
                 .foregroundStyle(Theme.phoneText)
@@ -827,9 +1527,9 @@ private struct PhoneWorkoutView: View {
                     isStageTraining ? "stageTrainingBPMValue" : "workoutCurrentBPM"
                 )
 
-            Text(verbatim: "spm")
-                .font(.system(size: 16, weight: .semibold, design: .rounded))
-                .foregroundStyle(Theme.phoneText.opacity(0.5))
+            Text(sharedLocalized("common.spm"))
+                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                .foregroundStyle(Theme.phoneSecondaryText)
                 .lineLimit(1)
                 .layoutPriority(2)
                 .fixedSize(horizontal: true, vertical: false)
@@ -842,11 +1542,11 @@ private struct PhoneWorkoutView: View {
             V3WorkoutMetricsGridView(presentation: workoutRuntime.metricsPresentation)
 
             if workoutRuntime.watchMetricsConnectionLost {
-                Text("Apple Watch 连接中断，显示最后数据")
+                Text(sharedLocalized("health.watch_connection_lost"))
                     .font(.system(size: 13, weight: .medium, design: .rounded))
                     .foregroundStyle(.orange)
             } else if workoutRuntime.shouldShowWatchMetricsHint {
-                Text("连接 Apple Watch 后可查看实时运动数据")
+                Text(sharedLocalized("health.connect_watch_for_live_data"))
                     .font(.system(size: 13, weight: .medium, design: .rounded))
                     .foregroundStyle(Theme.phoneText.opacity(0.52))
             }
@@ -856,7 +1556,7 @@ private struct PhoneWorkoutView: View {
     private var pausedCadenceAdjustment: some View {
         VStack(spacing: 10) {
             HStack {
-                Text(isStageTraining ? "仅调整本阶段步频" : "调整固定步频")
+                Text(isStageTraining ? phoneLocalized("phone.workout.adjust_stage_bpm") : phoneLocalized("phone.workout.adjust_fixed_bpm"))
                     .font(.system(size: 13, weight: .semibold, design: .rounded))
                     .foregroundStyle(Theme.phoneText.opacity(0.68))
                     .accessibilityIdentifier(
@@ -869,14 +1569,19 @@ private struct PhoneWorkoutView: View {
                     .font(.system(size: 15, weight: .bold, design: .rounded))
                     .foregroundStyle(Theme.phoneText)
                     .monospacedDigit()
+                    .accessibilityLabel(
+                        isStageTraining
+                            ? "\(session.bpm.value)"
+                            : "\(session.bpm.value) spm"
+                    )
                     .accessibilityIdentifier(
-                        isStageTraining ? "stageTrainingBPMValue" : "workoutBPMValue"
+                        isStageTraining ? "stageTrainingAdjustedBPMValue" : "workoutBPMValue"
                     )
             }
 
             HStack(spacing: 16) {
                 cadenceButton(
-                    systemName: "minus",
+                    icon: .minus,
                     identifier: isStageTraining
                         ? "stageTrainingBPMDecreaseButton"
                         : "workoutBPMDecreaseButton",
@@ -895,7 +1600,7 @@ private struct PhoneWorkoutView: View {
                 .accessibilityIdentifier("workoutBPMSlider")
 
                 cadenceButton(
-                    systemName: "plus",
+                    icon: .plus,
                     identifier: isStageTraining
                         ? "stageTrainingBPMIncreaseButton"
                         : "workoutBPMIncreaseButton",
@@ -905,33 +1610,35 @@ private struct PhoneWorkoutView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
-        .background(Color.black.opacity(0.055), in: RoundedRectangle(cornerRadius: 18))
+        .background(Theme.phoneSurface, in: RoundedRectangle(cornerRadius: 18))
         .padding(.bottom, 8)
     }
 
     private var controls: some View {
-        HStack(spacing: 54) {
+        HStack(spacing: 42) {
             Spacer()
 
             controlButton(
-                title: session.state == .playing ? "暂停" : "继续",
-                systemName: session.state == .playing ? "pause.fill" : "play.fill",
+                title: session.state == .playing ? sharedLocalized("workout.pause") : sharedLocalized("workout.resume"),
+                icon: session.state == .playing ? .pause : .play,
                 identifier: controlIdentifier(
                     fixed: session.state == .playing ? "pauseButton" : "resumeButton",
                     stage: session.state == .playing
                         ? "stageTrainingPauseButton"
                         : "stageTrainingResumeButton"
                 ),
+                isPrimary: true,
                 action: togglePlayback
             )
 
             controlButton(
-                title: "结束",
-                systemName: "stop.fill",
+                title: sharedLocalized("workout.end"),
+                icon: .stop,
                 identifier: controlIdentifier(
                     fixed: "endButton",
                     stage: "stageTrainingEndButton"
                 ),
+                isPrimary: false,
                 action: { workoutCoordinator.requestEnd() }
             )
 
@@ -939,38 +1646,34 @@ private struct PhoneWorkoutView: View {
         }
     }
 
-    private var workoutPagerIndicator: some View {
-        Group {
-            if let snapshot = session.executionSnapshot,
-               snapshot.mode == .stageTraining,
-               !snapshot.stages.isEmpty {
-                let index = min(session.activeStageIndex, snapshot.stages.count - 1)
-                Text("阶段 \(index + 1)/\(snapshot.stages.count)")
-                    .font(.system(size: 14, weight: .semibold, design: .rounded))
-                    .foregroundStyle(Theme.phoneText.opacity(0.58))
-                    .accessibilityIdentifier("stageTrainingProgress")
-            }
-        }
-    }
-
     private func controlButton(
         title: String,
-        systemName: String,
+        icon: TickyLineIcon,
         identifier: String,
+        isPrimary: Bool,
         action: @escaping () -> Void
     ) -> some View {
-        Button(action: action) {
-            VStack(spacing: 6) {
-                Image(systemName: systemName)
-                    .font(.system(size: 23, weight: .bold))
-                    .foregroundStyle(Theme.phoneText)
+        let fill = isPrimary ? Theme.phoneText : Theme.phoneSurface
+        let foreground = isPrimary ? Color.white : Theme.phoneText
+
+        return Button(action: action) {
+            VStack(spacing: 7) {
+                TickyLineIconView(kind: icon, size: 23, color: foreground, lineWidth: 1.9)
                     .frame(width: 58, height: 58)
-                    .background(Color.black.opacity(0.07), in: Circle())
+                    .background(fill, in: Circle())
+                    .overlay {
+                        Circle()
+                            .stroke(
+                                isPrimary ? Theme.accent.opacity(0.65) : Theme.phoneBorder,
+                                lineWidth: isPrimary ? 2 : 1.5
+                            )
+                    }
 
                 Text(title)
-                    .font(.system(size: 13, weight: .medium, design: .rounded))
-                    .foregroundStyle(Theme.phoneText.opacity(0.72))
+                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                    .foregroundStyle(Theme.phoneText.opacity(0.68))
             }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier(identifier)
@@ -981,16 +1684,14 @@ private struct PhoneWorkoutView: View {
     }
 
     private func cadenceButton(
-        systemName: String,
+        icon: TickyLineIcon,
         identifier: String,
         target: Int
     ) -> some View {
         Button {
             setWorkoutBPM(target)
         } label: {
-            Image(systemName: systemName)
-                .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(Theme.onAccent)
+            TickyLineIconView(kind: icon, size: 15, color: Theme.onAccent)
                 .frame(width: 34, height: 34)
                 .background(Theme.accent, in: Circle())
         }
@@ -1025,9 +1726,9 @@ private struct PhoneWorkoutView: View {
     ) -> String {
         switch reason {
         case .stageTrainingCompleted:
-            "阶段训练已完成"
+            sharedLocalized("workout.stage_training_completed")
         case .singleStageTimerCompleted:
-            "本次计时已完成"
+            phoneLocalized("phone.workout.timer_completed")
         }
     }
 
@@ -1047,109 +1748,237 @@ private struct PhoneSessionTimerSelectionView: View {
     let session: MetronomeSession
     @Binding var isPresented: Bool
 
-    @State private var customMinutes: Int
+    @State private var selectedMinutes: Int
+    @State private var isTimerEnabled: Bool
+    @State private var scrollPosition: Int?
+
+    private let quickMinutes = [10, 15, 30, 45, 60]
 
     init(session: MetronomeSession, isPresented: Binding<Bool>) {
         self.session = session
         _isPresented = isPresented
-        _customMinutes = State(initialValue: session.singleStageTimer.minutes ?? 15)
+        let initialMinutes = session.singleStageTimer.minutes ?? 15
+        _selectedMinutes = State(initialValue: initialMinutes)
+        _isTimerEnabled = State(initialValue: session.singleStageTimer != .off)
+        _scrollPosition = State(initialValue: initialMinutes)
     }
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section("单段计时") {
-                    timerOptionButton(.off)
-                    ForEach(SingleStageSessionTimer.presets, id: \.self) { timer in
-                        timerOptionButton(timer)
-                    }
-                }
-
-                Section("自定义") {
-                    HStack(spacing: 12) {
-                        Text("\(customMinutes) 分钟")
-                            .font(.system(size: 20, weight: .semibold, design: .rounded))
-                            .monospacedDigit()
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                            .accessibilityIdentifier("sessionTimerCustomMinutes")
-
-                        Spacer(minLength: 8)
-
-                        Button {
-                            customMinutes = max(1, customMinutes - 1)
-                        } label: {
-                            Image(systemName: "minus")
-                                .font(.system(size: 16, weight: .bold))
-                                .frame(width: 38, height: 38)
-                                .background(Color(white: 0.9), in: Circle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("减少自定义时长")
-
-                        Button {
-                            customMinutes = min(180, customMinutes + 1)
-                        } label: {
-                            Image(systemName: "plus")
-                                .font(.system(size: 16, weight: .bold))
-                                .frame(width: 38, height: 38)
-                                .background(Color(white: 0.9), in: Circle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("增加自定义时长")
-                    }
-                    .frame(minHeight: 48)
-
-                    Button("使用 \(customMinutes) 分钟") {
-                        guard let timer = SingleStageSessionTimer(customMinutes: customMinutes),
-                              session.setSingleStageTimer(timer) else {
-                            return
-                        }
-                        isPresented = false
-                    }
-                    .font(.system(size: 17, weight: .semibold, design: .rounded))
-                    .accessibilityIdentifier("sessionTimerCustomApplyButton")
-                }
-            }
-            .navigationTitle("单段计时")
-            .font(.system(size: 17, weight: .medium, design: .rounded))
-            .foregroundStyle(.black)
-            .tint(Theme.accent)
-            .preferredColorScheme(.light)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("关闭") {
-                        isPresented = false
-                    }
-                }
-            }
-        }
-        .presentationDetents([.medium, .large])
-    }
-
-    private func timerOptionButton(_ timer: SingleStageSessionTimer) -> some View {
-        Button {
-            session.setSingleStageTimer(timer)
-            isPresented = false
-        } label: {
+        VStack(spacing: 0) {
             HStack {
-                Text(timer.title)
-                    .font(.system(size: 18, weight: .medium, design: .rounded))
+                Text(phoneLocalized("phone.timer.title"))
+                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .foregroundStyle(Theme.phoneSecondaryText)
+
                 Spacer()
-                if session.singleStageTimer == timer {
-                    Image(systemName: "checkmark")
+
+                Button {
+                    isPresented = false
+                } label: {
+                    TickyLineIconView(kind: .close, size: 15, color: Theme.phoneText)
+                        .frame(width: 36, height: 36)
+                        .overlay {
+                            Circle()
+                                .stroke(Theme.phoneBorder, lineWidth: 1.5)
+                        }
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Theme.phoneText)
+                .accessibilityLabel(phoneLocalized("phone.timer.close_accessibility"))
+                .accessibilityIdentifier("sessionTimerCloseButton")
+            }
+            .padding(.horizontal, 24)
+            .padding(.top, 8)
+
+            HStack(alignment: .lastTextBaseline, spacing: 8) {
+                Text(isTimerEnabled ? "\(selectedMinutes)" : "--")
+                    .font(.system(size: 68, weight: .bold, design: .rounded))
+                    .foregroundStyle(
+                        isTimerEnabled ? Theme.phoneText : Theme.phoneSecondaryText
+                    )
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+                    .accessibilityIdentifier("sessionTimerCustomMinutes")
+
+                Text(phoneLocalized("phone.timer.minutes_unit"))
+                    .font(.system(size: 16, weight: .semibold, design: .rounded))
+                    .foregroundStyle(Theme.phoneSecondaryText)
+                    .padding(.bottom, 10)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.top, 10)
+
+            HStack(spacing: 8) {
+                ForEach(quickMinutes, id: \.self) { minutes in
+                    Button {
+                        select(minutes)
+                    } label: {
+                        Text(verbatim: "\(minutes)")
+                            .font(.system(size: 14, weight: .semibold, design: .rounded))
+                            .monospacedDigit()
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 36)
+                            .foregroundStyle(
+                                isTimerEnabled && selectedMinutes == minutes
+                                    ? Theme.onAccent
+                                    : Theme.phoneText.opacity(0.72)
+                            )
+                            .background(
+                                isTimerEnabled && selectedMinutes == minutes
+                                    ? Theme.accent
+                                    : Theme.phoneSurfaceRaised,
+                                in: Capsule()
+                            )
+                            .overlay {
+                                Capsule()
+                                    .stroke(
+                                        isTimerEnabled && selectedMinutes == minutes
+                                            ? Theme.accent
+                                            : Theme.phoneBorder,
+                                        lineWidth: 1.5
+                                    )
+                            }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("sessionTimerOption\(minutes)")
                 }
             }
+            .padding(.horizontal, 24)
+            .padding(.top, 24)
+
+            timerRuler
+                .padding(.top, 24)
+
+            Spacer(minLength: 16)
+
+            HStack(spacing: 12) {
+                Button {
+                    isTimerEnabled = false
+                } label: {
+                    HStack(spacing: 7) {
+                        TickyLineIconView(kind: .timer, size: 15)
+                        Text(phoneLocalized("phone.timer.none"))
+                    }
+                }
+                .font(.system(size: 14, weight: .semibold, design: .rounded))
+                .foregroundStyle(
+                    isTimerEnabled ? Theme.phoneSecondaryText : Theme.accent
+                )
+                .frame(height: 46)
+                .padding(.horizontal, 18)
+                .overlay {
+                    Capsule()
+                        .stroke(
+                            isTimerEnabled ? Theme.phoneBorder : Theme.accent,
+                            lineWidth: 1.5
+                        )
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("sessionTimerOptionOff")
+
+                Button {
+                    applySelection()
+                } label: {
+                    Text(isTimerEnabled ? phoneFormat("phone.timer.use_minutes", selectedMinutes) : phoneLocalized("phone.timer.disable"))
+                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 46)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Theme.onAccent)
+                .background(Theme.accent, in: Capsule())
+                .accessibilityIdentifier("sessionTimerCustomApplyButton")
+            }
+            .padding(.horizontal, 24)
+            .padding(.bottom, 24)
         }
-        .accessibilityIdentifier(timerOptionIdentifier(timer))
+        .background(Theme.phoneBackground)
+        .tint(Theme.accent)
+        .preferredColorScheme(.light)
+        .presentationDetents([.height(450), .large])
+        .presentationDragIndicator(.visible)
+        .onChange(of: scrollPosition) { _, newValue in
+            guard let newValue, newValue != selectedMinutes else { return }
+            selectedMinutes = newValue
+            isTimerEnabled = true
+        }
+        .onChange(of: selectedMinutes) { _, newValue in
+            guard scrollPosition != newValue else { return }
+            scrollPosition = newValue
+        }
     }
 
-    private func timerOptionIdentifier(_ timer: SingleStageSessionTimer) -> String {
-        switch timer {
-        case .off:
-            "sessionTimerOptionOff"
-        case .minutes(let minutes):
-            "sessionTimerOption\(minutes)"
+    private var timerRuler: some View {
+        ZStack {
+            ScrollView(.horizontal) {
+                LazyHStack(spacing: 0) {
+                    ForEach(1...180, id: \.self) { minute in
+                        Button {
+                            select(minute)
+                        } label: {
+                            VStack(spacing: 5) {
+                                RoundedRectangle(cornerRadius: 0.5)
+                                    .fill(
+                                        minute == selectedMinutes
+                                            ? Theme.accent
+                                            : Theme.phoneText.opacity(
+                                                minute.isMultiple(of: 10) ? 0.42 : 0.2
+                                            )
+                                    )
+                                    .frame(
+                                        width: minute == selectedMinutes ? 2 : 1,
+                                        height: minute.isMultiple(of: 10) ? 22 : 12
+                                    )
+
+                                if minute.isMultiple(of: 10) {
+                                    Text(verbatim: "\(minute)")
+                                        .font(.system(size: 10, weight: .medium, design: .rounded))
+                                        .monospacedDigit()
+                                        .foregroundStyle(
+                                            minute == selectedMinutes
+                                                ? Theme.accent
+                                                : Theme.phoneSecondaryText
+                                        )
+                                } else {
+                                    Color.clear.frame(height: 12)
+                                }
+                            }
+                            .frame(width: 22, height: 44)
+                        }
+                        .buttonStyle(.plain)
+                        .id(minute)
+                    }
+                }
+                .scrollTargetLayout()
+            }
+            .scrollIndicators(.hidden)
+            .scrollTargetBehavior(.viewAligned)
+            .scrollPosition(id: $scrollPosition, anchor: .center)
+            .contentMargins(.horizontal, 137, for: .scrollContent)
+            .frame(height: 50)
+
+            Rectangle()
+                .fill(isTimerEnabled ? Theme.accent : Theme.phoneBorder)
+                .frame(width: 1.5, height: 34)
+                .allowsHitTesting(false)
         }
+    }
+
+    private func select(_ minutes: Int) {
+        selectedMinutes = minutes
+        isTimerEnabled = true
+        scrollPosition = minutes
+    }
+
+    private func applySelection() {
+        if isTimerEnabled {
+            guard let timer = SingleStageSessionTimer(customMinutes: selectedMinutes),
+                  session.setSingleStageTimer(timer) else {
+                return
+            }
+        } else {
+            session.setSingleStageTimer(.off)
+        }
+        isPresented = false
     }
 }

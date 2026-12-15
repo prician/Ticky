@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import TickyCore
+import TickyLocalization
 
 @MainActor
 @Observable
@@ -187,8 +188,13 @@ final class V3WorkoutRuntime {
             let outcome = await healthCoordinator.writeWorkout(writeback)
             metrics = V3WorkoutMetrics()
             latestWatchMetricsUpdatedAt = nil
-            if let message = outcome.message {
-                showToast(message)
+            if outcome.result == .failed {
+                showToast(
+                    String(
+                        localized: "health.write_failure",
+                        bundle: TickyLocalization.bundle
+                    )
+                )
             }
         }
     }

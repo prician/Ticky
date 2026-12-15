@@ -1,6 +1,7 @@
 import Foundation
 import SwiftUI
 import TickyCore
+import TickyLocalization
 
 struct V3RecentRecordsView: View {
     let records: [WorkoutRecord]
@@ -28,7 +29,7 @@ struct V3RecentRecordsView: View {
         NavigationStack {
             VStack(spacing: 0) {
                 HStack {
-                    Text("运动记录")
+                    Text(phoneLocalized("phone.records.title"))
                         .font(.system(size: 28, weight: .bold, design: .rounded))
                         .foregroundStyle(Theme.phoneText)
 
@@ -39,10 +40,10 @@ struct V3RecentRecordsView: View {
                 .padding(.bottom, 6)
 
                 ZStack(alignment: .bottom) {
-                    Color.white.ignoresSafeArea()
+                    Theme.phoneBackground.ignoresSafeArea()
 
                     if visibleRecords.isEmpty {
-                        Text("还没有运动记录")
+                        Text(phoneLocalized("phone.records.empty"))
                             .font(.system(size: 15, weight: .medium, design: .rounded))
                             .foregroundStyle(Theme.phoneText.opacity(0.55))
                             .accessibilityIdentifier("emptyRecords")
@@ -81,122 +82,149 @@ struct V3RecentRecordsView: View {
     }
 
     private func card(for record: WorkoutRecord) -> some View {
-        HStack(alignment: .top, spacing: 14) {
-            recordColorStrip
+        let tint = recordTint(record)
 
-            VStack(alignment: .leading, spacing: 9) {
-                Text(record.title)
-                    .font(.system(size: 17, weight: .semibold, design: .rounded))
-                    .foregroundStyle(Theme.phoneText)
-                    .accessibilityIdentifier("workoutRecordTitle")
+        return HStack(alignment: .top, spacing: 12) {
+            Image(systemName: recordSymbol(record))
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(tint)
+                .frame(width: 42, height: 42)
+                .background(tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 13))
+
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(localizedRecordTitle(record))
+                        .font(.system(size: 16, weight: .semibold, design: .rounded))
+                        .foregroundStyle(Theme.phoneText)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                        .accessibilityIdentifier("workoutRecordTitle")
+
+                    Spacer(minLength: 4)
+
+                    Button {
+                        restoreMessage = nil
+                        let outcome = restore(record)
+                        if outcome == .blockedByActiveWorkout {
+                            restoreMessage = sharedLocalized("record.active_workout_blocked")
+                        }
+                    } label: {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Theme.phoneText.opacity(0.72))
+                            .frame(width: 32, height: 32)
+                            .background(Theme.phoneSurfaceRaised, in: Circle())
+                            .overlay {
+                                Circle()
+                                    .stroke(Theme.phoneBorder, lineWidth: 1)
+                            }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(phoneLocalized("phone.records.restore"))
+                    .accessibilityIdentifier("workoutRecordRestoreButton")
+                }
 
                 Text(
                     record.date.formatted(
-                        .dateTime.year().month().day().hour().minute()
+                        .dateTime
+                            .month().day().hour().minute()
+                            .locale(phoneAppLocale)
                     )
                 )
-                .font(.system(size: 12, weight: .medium, design: .rounded))
-                .foregroundStyle(Theme.phoneText.opacity(0.5))
+                .font(.system(size: 11, weight: .medium, design: .rounded))
+                .foregroundStyle(Theme.phoneSecondaryText)
                 .accessibilityIdentifier("workoutRecordDate")
 
-                LazyVGrid(
-                    columns: [GridItem(.adaptive(minimum: 104), spacing: 10)],
-                    alignment: .leading,
-                    spacing: 8
-                ) {
-                    metric(
-                        systemImage: "timer",
-                        value: formattedDuration(record.durationSeconds),
-                        identifier: "workoutRecordDuration"
-                    )
+                HStack(alignment: .lastTextBaseline, spacing: 6) {
+                    Text(formattedDuration(record.durationSeconds))
+                        .font(.system(size: 31, weight: .bold, design: .rounded))
+                        .foregroundStyle(Theme.phoneText)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .accessibilityIdentifier("workoutRecordDuration")
+
+                    Text(phoneLocalized("phone.records.duration"))
+                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        .foregroundStyle(Theme.phoneSecondaryText)
+                }
+
+                HStack(spacing: 11) {
                     metric(
                         systemImage: "location.fill",
                         value: formattedDistance(record.metrics.distanceKilometers),
-                        identifier: "workoutRecordDistance"
+                        identifier: "workoutRecordDistance",
+                        tint: Theme.phoneSkyInk
                     )
                     metric(
                         systemImage: "flame.fill",
                         value: formattedEnergy(record.metrics.activeEnergyKilocalories),
-                        identifier: "workoutRecordEnergy"
+                        identifier: "workoutRecordEnergy",
+                        tint: Theme.phoneCoralInk
                     )
                     metric(
                         systemImage: "speedometer",
                         value: formattedPace(
                             record.metrics.averagePaceSecondsPerKilometer
                         ),
-                        identifier: "workoutRecordPace"
+                        identifier: "workoutRecordPace",
+                        tint: Theme.phoneLavenderInk
                     )
                 }
-
-                Button {
-                    restoreMessage = nil
-                    let outcome = restore(record)
-                    if outcome == .blockedByActiveWorkout {
-                        restoreMessage = WorkoutRecordCopy.activeWorkoutBlocked
-                    }
-                } label: {
-                    Text("按此配置开始")
-                        .font(.system(size: 14, weight: .semibold, design: .rounded))
-                        .foregroundStyle(Theme.phoneText)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 38)
-                        .background(Color(white: 0.95), in: Capsule())
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("workoutRecordRestoreButton")
-                .padding(.top, 2)
             }
-
-            Spacer(minLength: 0)
         }
-        .padding(16)
-        .background(Color.white, in: RoundedRectangle(cornerRadius: 16))
-        .overlay {
-            RoundedRectangle(cornerRadius: 16)
-                .stroke(Color.black.opacity(0.07), lineWidth: 1)
-        }
-        .shadow(color: Color.black.opacity(0.05), radius: 8, y: 3)
+        .padding(14)
+        .background(Theme.phoneSurface.opacity(0.82), in: RoundedRectangle(cornerRadius: 20))
     }
 
-    private var recordColorStrip: some View {
-        VStack(spacing: 3) {
-            colorStripSegment(Color(red: 0.47, green: 0.89, blue: 0.72))
-            colorStripSegment(Color(red: 0.24, green: 0.72, blue: 0.72))
-            colorStripSegment(Color(red: 1.0, green: 0.82, blue: 0.25))
+    private func recordTint(_ record: WorkoutRecord) -> Color {
+        switch record.kind {
+        case .fixedCadence:
+            Theme.phoneMintInk
+        case .stageTraining:
+            Theme.phoneLavenderInk
+        case .runningPreset:
+            Theme.phoneSkyInk
         }
-        .frame(width: 5)
     }
 
-    private func colorStripSegment(_ color: Color) -> some View {
-        RoundedRectangle(cornerRadius: 2)
-            .fill(color)
-            .frame(width: 5, height: 12)
+    private func recordSymbol(_ record: WorkoutRecord) -> String {
+        switch record.kind {
+        case .fixedCadence:
+            "metronome"
+        case .stageTraining:
+            "figure.run"
+        case .runningPreset:
+            "figure.walk"
+        }
     }
 
     private func metric(
         systemImage: String,
         value: String,
-        identifier: String
+        identifier: String,
+        tint: Color
     ) -> some View {
-        HStack(spacing: 5) {
+        HStack(spacing: 4) {
             Image(systemName: systemImage)
-                .font(.system(size: 11, weight: .semibold))
-                .frame(width: 14)
+                .font(.system(size: 9, weight: .semibold))
+                .foregroundStyle(tint)
+                .frame(width: 11)
                 .accessibilityHidden(true)
 
             Text(value)
                 .lineLimit(1)
-                .minimumScaleFactor(0.75)
+                .minimumScaleFactor(0.7)
                 .accessibilityIdentifier(identifier)
         }
-        .font(.system(size: 12, weight: .medium, design: .rounded))
-        .foregroundStyle(Theme.phoneText.opacity(0.62))
+        .font(.system(size: 11, weight: .medium, design: .rounded))
+        .foregroundStyle(Theme.phoneSecondaryText)
     }
 
     private var healthPrompt: some View {
         Button(action: openHealthAction) {
             HStack(spacing: 6) {
-                Text(WorkoutRecordCopy.fullHistoryHealthPrompt)
+                Text(sharedLocalized("record.full_history_health_prompt"))
                 Image(systemName: "arrow.up.right")
                     .font(.system(size: 11, weight: .semibold))
                     .accessibilityHidden(true)
@@ -207,7 +235,7 @@ struct V3RecentRecordsView: View {
             .padding(.vertical, 10)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(WorkoutRecordCopy.fullHistoryHealthPrompt)
+        .accessibilityLabel(sharedLocalized("record.full_history_health_prompt"))
         .accessibilityIdentifier("recentRecordsHealthPrompt")
     }
 

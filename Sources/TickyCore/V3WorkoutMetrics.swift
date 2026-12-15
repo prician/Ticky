@@ -104,21 +104,15 @@ public struct V3WorkoutMetricSyncPayload: Equatable, Sendable {
 public struct V3WorkoutMetricCell: Identifiable, Equatable, Sendable {
     public let id: V3WorkoutMetricID
     public let value: String
-    public let unit: String
-    public let name: String
     public let systemImage: String?
 
     public init(
         id: V3WorkoutMetricID,
         value: String,
-        unit: String,
-        name: String,
         systemImage: String? = nil
     ) {
         self.id = id
         self.value = value
-        self.unit = unit
-        self.name = name
         self.systemImage = systemImage
     }
 
@@ -134,27 +128,19 @@ public struct V3WorkoutMetricsPresentation: Equatable, Sendable {
         cells = [
             V3WorkoutMetricCell(
                 id: .distance,
-                value: Self.distanceValue(metrics.distanceMeters),
-                unit: "公里",
-                name: "公里"
+                value: Self.distanceValue(metrics.distanceMeters)
             ),
             V3WorkoutMetricCell(
                 id: .energy,
-                value: Self.energyValue(metrics.activeEnergyKilocalories),
-                unit: "千卡",
-                name: "千卡"
+                value: Self.energyValue(metrics.activeEnergyKilocalories)
             ),
             V3WorkoutMetricCell(
                 id: .pace,
-                value: Self.paceValue(metrics.averagePaceSecondsPerKilometer),
-                unit: "/公里",
-                name: "配速"
+                value: Self.paceValue(metrics.averagePaceSecondsPerKilometer)
             ),
             V3WorkoutMetricCell(
                 id: .heartRate,
                 value: Self.heartRateValue(metrics.currentHeartRateBPM),
-                unit: "次/分",
-                name: "实时心率",
                 systemImage: "heart.fill"
             ),
         ]
@@ -162,7 +148,7 @@ public struct V3WorkoutMetricsPresentation: Equatable, Sendable {
 
     public func cell(for id: V3WorkoutMetricID) -> V3WorkoutMetricCell {
         cells.first(where: { $0.id == id })
-            ?? V3WorkoutMetricCell(id: id, value: "--", unit: "", name: "")
+            ?? V3WorkoutMetricCell(id: id, value: "--")
     }
 
     private static func distanceValue(_ meters: Double?) -> String {
@@ -256,14 +242,9 @@ public enum V3WorkoutHealthWritebackStatus: Equatable, Sendable {
 
 public struct V3WorkoutHealthWritebackOutcome: Equatable, Sendable {
     public let result: V3WorkoutHealthWritebackStatus
-    public let message: String?
 
-    public init(
-        result: V3WorkoutHealthWritebackStatus,
-        message: String? = nil
-    ) {
+    public init(result: V3WorkoutHealthWritebackStatus) {
         self.result = result
-        self.message = message
     }
 }
 
@@ -280,8 +261,6 @@ public protocol V3WorkoutHealthAdapting: AnyObject {
 
 @MainActor
 public struct V3WorkoutHealthWritebackCoordinator {
-    public static let writeFailureMessage = "无法写入健康数据"
-
     private let adapter: any V3WorkoutHealthAdapting
 
     public init(adapter: any V3WorkoutHealthAdapting) {
@@ -303,10 +282,7 @@ public struct V3WorkoutHealthWritebackCoordinator {
         case .succeeded:
             return V3WorkoutHealthWritebackOutcome(result: .succeeded)
         case .failed:
-            return V3WorkoutHealthWritebackOutcome(
-                result: .failed,
-                message: Self.writeFailureMessage
-            )
+            return V3WorkoutHealthWritebackOutcome(result: .failed)
         }
     }
 }

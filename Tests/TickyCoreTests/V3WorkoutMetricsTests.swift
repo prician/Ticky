@@ -19,18 +19,10 @@ final class V3WorkoutMetricsTests: XCTestCase {
             [.distance, .energy, .pace, .heartRate]
         )
         XCTAssertEqual(presentation.cells[0].value, "1.23")
-        XCTAssertEqual(presentation.cells[0].unit, "公里")
-        XCTAssertEqual(presentation.cells[0].name, "公里")
         XCTAssertNil(presentation.cells[0].systemImage)
         XCTAssertEqual(presentation.cells[1].value, "88")
-        XCTAssertEqual(presentation.cells[1].unit, "千卡")
-        XCTAssertEqual(presentation.cells[1].name, "千卡")
         XCTAssertEqual(presentation.cells[2].value, "8'32\"")
-        XCTAssertEqual(presentation.cells[2].unit, "/公里")
-        XCTAssertEqual(presentation.cells[2].name, "配速")
         XCTAssertEqual(presentation.cells[3].value, "146")
-        XCTAssertEqual(presentation.cells[3].unit, "次/分")
-        XCTAssertEqual(presentation.cells[3].name, "实时心率")
         XCTAssertEqual(presentation.cells[3].systemImage, "heart.fill")
     }
 
@@ -107,7 +99,6 @@ final class V3WorkoutMetricsTests: XCTestCase {
         let outcome = await coordinator.writeWorkout(record)
 
         XCTAssertEqual(outcome.result, .failed)
-        XCTAssertEqual(outcome.message, "无法写入健康数据")
         XCTAssertEqual(adapter.writeCount, 1)
         XCTAssertEqual(localRecords, [record])
     }
@@ -130,7 +121,6 @@ final class V3WorkoutMetricsTests: XCTestCase {
         let outcome = await coordinator.writeWorkout(record)
 
         XCTAssertEqual(outcome.result, .skippedNotWriter)
-        XCTAssertNil(outcome.message)
         XCTAssertEqual(adapter.writeCount, 0)
     }
 

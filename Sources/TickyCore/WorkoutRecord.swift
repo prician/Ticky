@@ -22,11 +22,6 @@ public struct WorkoutRecordMetrics: Equatable, Codable, Sendable {
     }
 }
 
-public enum WorkoutRecordCopy {
-    public static let activeWorkoutBlocked = "请先结束当前运动后再切换配置"
-    public static let fullHistoryHealthPrompt = "完整记录在「健康」中查看"
-}
-
 public enum WorkoutConfigurationRestoreOutcome: Equatable, Sendable {
     case restored
     case blockedByActiveWorkout
@@ -164,17 +159,6 @@ public struct WorkoutRecord: Identifiable, Equatable, Codable, Sendable {
         self.isCompleted = isCompleted
     }
 
-    public var title: String {
-        switch kind {
-        case .fixedCadence:
-            "单段 · \(bpm.value) spm"
-        case .stageTraining:
-            "阶段训练 · \(stages.count) 段"
-        case .runningPreset:
-            "跑步预设 · \(stages.count) 段"
-        }
-    }
-
     public var restorableConfiguration: RestorableWorkoutConfiguration {
         switch mode {
         case .fixedCadence:
@@ -192,12 +176,7 @@ public struct WorkoutRecord: Identifiable, Equatable, Codable, Sendable {
     }
 
     private static func kind(for snapshot: WorkoutExecutionSnapshot) -> WorkoutRecordKind {
-        switch snapshot.mode {
-        case .fixedCadence:
-            .fixedCadence
-        case .stageTraining:
-            snapshot.recordTitle == "跑步预设" ? .runningPreset : .stageTraining
-        }
+        snapshot.recordKind
     }
 
     private static func isKind(_ kind: WorkoutRecordKind, compatibleWith mode: WorkoutMode) -> Bool {

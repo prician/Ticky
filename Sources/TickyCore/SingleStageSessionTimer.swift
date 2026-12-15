@@ -38,13 +38,4 @@ public enum SingleStageSessionTimer: Equatable, Hashable, Codable, Sendable {
             (1...180).contains(minutes)
         }
     }
-
-    public var title: String {
-        switch self {
-        case .off:
-            "关闭"
-        case .minutes(let minutes):
-            "\(minutes) 分钟"
-        }
-    }
 }

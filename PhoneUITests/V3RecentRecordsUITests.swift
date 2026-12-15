@@ -5,7 +5,7 @@ import XCTest
 final class V3RecentRecordsUITests: XCTestCase {
     func test记录卡渲染与健康提示阈值() {
         let fullHistoryApp = launchApp(recordCount: 15)
-        fullHistoryApp.tabBars.buttons["记录"].tap()
+        fullHistoryApp.tabBars.buttons.element(boundBy: 1).tap()
 
         XCTAssertTrue(
             element("workoutRecordTitle", in: fullHistoryApp)
@@ -32,12 +32,12 @@ final class V3RecentRecordsUITests: XCTestCase {
 
         let healthPrompt = fullHistoryApp.buttons["recentRecordsHealthPrompt"]
         scrollUntilVisible(healthPrompt, in: fullHistoryApp)
-        XCTAssertEqual(healthPrompt.label, "完整记录在「健康」中查看")
+        XCTAssertTrue(healthPrompt.exists)
 
         fullHistoryApp.terminate()
 
         let underLimitApp = launchApp(recordCount: 14)
-        underLimitApp.tabBars.buttons["记录"].tap()
+        underLimitApp.tabBars.buttons.element(boundBy: 1).tap()
         XCTAssertTrue(
             element("workoutRecordTitle", in: underLimitApp)
                 .waitForExistence(timeout: 4)

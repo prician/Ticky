@@ -279,7 +279,7 @@ final class SharedWorkoutSyncTests: XCTestCase {
             stages: [],
             initialBPM: BPM(bpm)!,
             singleStageTimer: .off,
-            recordTitle: nil,
+            recordKind: .fixedCadence,
             capturedAt: date(seconds)
         )
     }

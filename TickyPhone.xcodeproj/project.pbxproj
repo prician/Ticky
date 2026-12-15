@@ -23,6 +23,9 @@
 		D9137AEEE9E5BD450837EB71 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B2E84698019F0D90CB8B8DF8 /* Foundation.framework */; };
 		EBCBDF94A18EEF2C8F735610 /* TickyPhoneApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = B749C5FF5614DCEE898E7355 /* TickyPhoneApp.swift */; };
 		F60000000000000000000005 /* Ticky.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = F60000000000000000000004 /* Ticky.app */; };
+		C0DEC0DE0000000000000001 /* TickyLocalization in Frameworks */ = {isa = PBXBuildFile; productRef = C0DEC0DE0000000000000004 /* TickyLocalization */; };
+		C0DEC0DE0000000000000002 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = C0DEC0DE0000000000000005 /* Localizable.xcstrings */; };
+		C0DEC0DE0000000000000003 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = C0DEC0DE0000000000000006 /* InfoPlist.xcstrings */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -81,6 +84,8 @@
 		B749C5FF5614DCEE898E7355 /* TickyPhoneApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TickyPhoneApp.swift; sourceTree = "<group>"; };
 		F60000000000000000000001 /* TickyWatch.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; path = TickyWatch.xcodeproj; sourceTree = "<group>"; };
 		FEBF15ACB42A8BCFF68077D5 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		C0DEC0DE0000000000000005 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		C0DEC0DE0000000000000006 /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -92,6 +97,7 @@
 				B9619C2867DEE991B3D8CE7B /* TickyCore in Frameworks */,
 				488092AC70BC4C4E83DE5666 /* TickyPhoneAudio in Frameworks */,
 				A1B2C3D4E5F60718293A4B74 /* HealthKit.framework in Frameworks */,
+				C0DEC0DE0000000000000001 /* TickyLocalization in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -124,6 +130,15 @@
 			path = PhoneUITests;
 			sourceTree = "<group>";
 		};
+		C0DEC0DE0000000000000007 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				C0DEC0DE0000000000000005 /* Localizable.xcstrings */,
+				C0DEC0DE0000000000000006 /* InfoPlist.xcstrings */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
 		8E19B2BE85FC9BBC5A9CD108 /* Phone */ = {
 			isa = PBXGroup;
 			children = (
@@ -134,6 +149,7 @@
 				A1B2C3D4E5F60718293A4C02 /* V3RecentRecordsView.swift */,
 				A1B2C3D4E5F60718293A4C04 /* V3WorkoutRuntime.swift */,
 				FEBF15ACB42A8BCFF68077D5 /* Info.plist */,
+				C0DEC0DE0000000000000007 /* Resources */,
 				A1B2C3D4E5F60718293A4B76 /* TickyPhone.entitlements */,
 			);
 			path = Phone;
@@ -224,6 +240,7 @@
 			packageProductDependencies = (
 				E1DC1D6116315EF641D44FA5 /* TickyCore */,
 				B6CEABA57A35CCE37D0FEFB9 /* TickyPhoneAudio */,
+				C0DEC0DE0000000000000004 /* TickyLocalization */,
 			);
 			productName = TickyPhone;
 			productReference = 172FB805CEB3F07DC25A9D6F /* TickyPhone.app */;
@@ -245,6 +262,7 @@
 			knownRegions = (
 				en,
 				Base,
+				"zh-Hans",
 			);
 			mainGroup = E99C8BCA03CDD1C9B3FA5366;
 			packageReferences = (
@@ -281,6 +299,8 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				C0DEC0DE0000000000000002 /* Localizable.xcstrings in Resources */,
+				C0DEC0DE0000000000000003 /* InfoPlist.xcstrings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -589,6 +609,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = A190800DF0147D287202129C /* XCLocalSwiftPackageReference "." */;
 			productName = TickyCore;
+		};
+		C0DEC0DE0000000000000004 /* TickyLocalization */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A190800DF0147D287202129C /* XCLocalSwiftPackageReference "." */;
+			productName = TickyLocalization;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

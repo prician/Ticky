@@ -199,7 +199,7 @@ public final class MetronomeSession {
                 stages: [],
                 initialBPM: fixedCadenceConfiguration.bpm,
                 singleStageTimer: fixedCadenceConfiguration.singleStageTimer,
-                recordTitle: nil,
+                recordKind: .fixedCadence,
                 capturedAt: capturedAt
             )
         case .stageTraining:
@@ -212,7 +212,7 @@ public final class MetronomeSession {
                 stages: stageTrainingStages,
                 initialBPM: firstStage.bpm,
                 singleStageTimer: nil,
-                recordTitle: "阶段步频训练",
+                recordKind: .stageTraining,
                 capturedAt: capturedAt
             )
         }

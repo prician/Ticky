@@ -8,8 +8,19 @@ enum Theme {
     static let onSecondaryButton = Color.white
     static let background = Color.black
     static let workoutTime = Color(red: 1.0, green: 0.82, blue: 0.18)
-    static let phoneBackground = Color(red: 0.98, green: 0.96, blue: 0.92)
-    static let phoneText = Color(red: 0.08, green: 0.12, blue: 0.10)
+    static let phoneBackground = Color.white
+    static let phoneText = Color(red: 23 / 255, green: 42 / 255, blue: 49 / 255)
+    static let phoneSecondaryText = Color(red: 122 / 255, green: 138 / 255, blue: 144 / 255)
+    static let phoneSurface = Color(red: 243 / 255, green: 247 / 255, blue: 248 / 255)
+    static let phoneSurfaceRaised = Color.white
+    static let phoneBorder = Color(red: 217 / 255, green: 228 / 255, blue: 231 / 255)
+    static let phoneCoral = Color(red: 255 / 255, green: 136 / 255, blue: 120 / 255)
+    static let phoneCoralInk = Color(red: 211 / 255, green: 91 / 255, blue: 82 / 255)
+    static let phoneSky = Color(red: 115 / 255, green: 183 / 255, blue: 255 / 255)
+    static let phoneSkyInk = Color(red: 53 / 255, green: 127 / 255, blue: 204 / 255)
+    static let phoneLavender = Color(red: 183 / 255, green: 166 / 255, blue: 255 / 255)
+    static let phoneLavenderInk = Color(red: 125 / 255, green: 99 / 255, blue: 208 / 255)
+    static let phoneMintInk = Color(red: 25 / 255, green: 139 / 255, blue: 105 / 255)
 }
 
 struct AdaptiveLayout {

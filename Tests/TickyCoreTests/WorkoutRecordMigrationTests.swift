@@ -93,7 +93,7 @@ final class WorkoutRecordMigrationTests: XCTestCase {
         XCTAssertEqual(migratedConfiguration.bpm, BPM(176)!)
         XCTAssertEqual(migratedConfiguration.singleStageTimer, .minutes(10))
         XCTAssertEqual(migratedRecords.count, 1)
-        XCTAssertEqual(migratedRecords[0].title, "单段 · 176 spm")
+        XCTAssertEqual(migratedRecords[0].kind, .fixedCadence)
         XCTAssertEqual(migratedRecords[0].singleStageTimer, .off)
 
         let unversionedData = try JSONEncoder().encode([record])
@@ -136,7 +136,7 @@ final class WorkoutRecordMigrationTests: XCTestCase {
         XCTAssertEqual(migratedConfiguration.bpm, BPM(176)!)
         XCTAssertEqual(migratedConfiguration.singleStageTimer, .minutes(10))
         XCTAssertEqual(migratedRecords.count, 1)
-        XCTAssertEqual(migratedRecords[0].title, "单段 · 176 spm")
+        XCTAssertEqual(migratedRecords[0].kind, .fixedCadence)
     }
 
     func test迁移记录合并两个旧存储来源并保持最新顺序() throws {
@@ -272,10 +272,36 @@ final class WorkoutRecordMigrationTests: XCTestCase {
 
         XCTAssertTrue(session.startWorkout())
         XCTAssertEqual(configuration.restore(into: session), .blockedByActiveWorkout)
-        XCTAssertEqual(
-            WorkoutRecordCopy.activeWorkoutBlocked,
-            "请先结束当前运动后再切换配置"
+    }
+
+    func test旧执行快照从recordTitle迁移为无语言记录类型() throws {
+        let stages = [
+            LegacyExecutionStage(id: UUID(), minutes: 10, bpm: LegacyExecutionBPM(value: 170)),
+            LegacyExecutionStage(id: UUID(), minutes: 20, bpm: LegacyExecutionBPM(value: 180)),
+        ]
+        let legacy = LegacyExecutionSnapshotEnvelope(
+            mode: .stageTraining,
+            stages: stages,
+            initialBPM: LegacyExecutionBPM(value: 170),
+            singleStageTimer: nil,
+            recordTitle: "跑步预设",
+            capturedAt: Date(timeIntervalSince1970: 100)
         )
+
+        let snapshot = try JSONDecoder().decode(
+            WorkoutExecutionSnapshot.self,
+            from: JSONEncoder().encode(legacy)
+        )
+        let record = try XCTUnwrap(
+            WorkoutRecord(
+                snapshot: snapshot,
+                date: Date(timeIntervalSince1970: 200),
+                durationSeconds: 600
+            )
+        )
+
+        XCTAssertEqual(snapshot.recordKind, .runningPreset)
+        XCTAssertEqual(record.kind, .runningPreset)
     }
 
     private func singleStageConfiguration(
@@ -367,6 +393,25 @@ private struct LegacyV2Record: Encodable {
 
 private struct LegacyV2Snapshot: Encodable {
     let rhythm: LegacyV2Configuration
+}
+
+private struct LegacyExecutionSnapshotEnvelope: Encodable {
+    let mode: WorkoutMode
+    let stages: [LegacyExecutionStage]
+    let initialBPM: LegacyExecutionBPM
+    let singleStageTimer: SingleStageSessionTimer?
+    let recordTitle: String?
+    let capturedAt: Date
+}
+
+private struct LegacyExecutionStage: Encodable {
+    let id: UUID
+    let minutes: Int
+    let bpm: LegacyExecutionBPM
+}
+
+private struct LegacyExecutionBPM: Encodable {
+    let value: Int
 }
 
 private final class WorkoutRecordAudioSpy: AudioPlaybackService {

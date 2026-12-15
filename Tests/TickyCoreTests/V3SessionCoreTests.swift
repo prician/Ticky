@@ -86,7 +86,7 @@ final class V3SessionCoreTests: XCTestCase {
             ],
             initialBPM: BPM(160)!,
             singleStageTimer: nil,
-            recordTitle: "阶段步频训练",
+            recordKind: .stageTraining,
             capturedAt: clock.now()
         )
 
