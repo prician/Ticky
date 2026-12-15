@@ -26,6 +26,7 @@
 		C0DEC0DE0000000000000001 /* TickyLocalization in Frameworks */ = {isa = PBXBuildFile; productRef = C0DEC0DE0000000000000004 /* TickyLocalization */; };
 		C0DEC0DE0000000000000002 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = C0DEC0DE0000000000000005 /* Localizable.xcstrings */; };
 		C0DEC0DE0000000000000003 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = C0DEC0DE0000000000000006 /* InfoPlist.xcstrings */; };
+		C0DEC0DE0000000000000008 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = C0DEC0DE0000000000000009 /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -86,6 +87,7 @@
 		FEBF15ACB42A8BCFF68077D5 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		C0DEC0DE0000000000000005 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		C0DEC0DE0000000000000006 /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
+		C0DEC0DE0000000000000009 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -135,6 +137,7 @@
 			children = (
 				C0DEC0DE0000000000000005 /* Localizable.xcstrings */,
 				C0DEC0DE0000000000000006 /* InfoPlist.xcstrings */,
+				C0DEC0DE0000000000000009 /* Assets.xcassets */,
 			);
 			path = Resources;
 			sourceTree = "<group>";
@@ -301,6 +304,7 @@
 			files = (
 				C0DEC0DE0000000000000002 /* Localizable.xcstrings in Resources */,
 				C0DEC0DE0000000000000003 /* InfoPlist.xcstrings in Resources */,
+				C0DEC0DE0000000000000008 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
