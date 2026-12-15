@@ -18,15 +18,15 @@ final class V3RecentRecordsUITests: XCTestCase {
         )
         XCTAssertEqual(
             fullHistoryApp.staticTexts["workoutRecordDistance"].firstMatch.label,
-            "5.00 km"
+            "5.00 公里"
         )
         XCTAssertEqual(
             fullHistoryApp.staticTexts["workoutRecordEnergy"].firstMatch.label,
-            "320 kcal"
+            "320 千卡"
         )
         XCTAssertEqual(
             fullHistoryApp.staticTexts["workoutRecordPace"].firstMatch.label,
-            "5'00\"/km"
+            "5'00\"/公里"
         )
         XCTAssertTrue(element("workoutRecordRestoreButton", in: fullHistoryApp).exists)
 

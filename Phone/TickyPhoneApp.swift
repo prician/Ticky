@@ -1311,7 +1311,10 @@ private struct PhoneWorkoutView: View {
 
                         controls
                             .frame(maxWidth: .infinity)
-                            .padding(.bottom, max(56, proxy.safeAreaInsets.bottom + 32))
+
+                        Color.clear
+                            .frame(height: max(84, proxy.size.height * 0.14))
+                            .accessibilityHidden(true)
                     }
                     .padding(.horizontal, 24)
                 }
@@ -1909,59 +1912,66 @@ private struct PhoneSessionTimerSelectionView: View {
     }
 
     private var timerRuler: some View {
-        ZStack {
-            ScrollView(.horizontal) {
-                LazyHStack(spacing: 0) {
-                    ForEach(1...180, id: \.self) { minute in
-                        Button {
-                            select(minute)
-                        } label: {
-                            VStack(spacing: 5) {
-                                RoundedRectangle(cornerRadius: 0.5)
-                                    .fill(
-                                        minute == selectedMinutes
-                                            ? Theme.accent
-                                            : Theme.phoneText.opacity(
-                                                minute.isMultiple(of: 10) ? 0.42 : 0.2
-                                            )
-                                    )
-                                    .frame(
-                                        width: minute == selectedMinutes ? 2 : 1,
-                                        height: minute.isMultiple(of: 10) ? 22 : 12
-                                    )
-
-                                if minute.isMultiple(of: 10) {
-                                    Text(verbatim: "\(minute)")
-                                        .font(.system(size: 10, weight: .medium, design: .rounded))
-                                        .monospacedDigit()
-                                        .foregroundStyle(
+        GeometryReader { proxy in
+            ZStack {
+                ScrollView(.horizontal) {
+                    LazyHStack(spacing: 0) {
+                        ForEach(1...180, id: \.self) { minute in
+                            Button {
+                                select(minute)
+                            } label: {
+                                VStack(spacing: 5) {
+                                    RoundedRectangle(cornerRadius: 0.5)
+                                        .fill(
                                             minute == selectedMinutes
                                                 ? Theme.accent
-                                                : Theme.phoneSecondaryText
+                                                : Theme.phoneText.opacity(
+                                                    minute.isMultiple(of: 10) ? 0.42 : 0.2
+                                                )
                                         )
-                                } else {
-                                    Color.clear.frame(height: 12)
-                                }
-                            }
-                            .frame(width: 22, height: 44)
-                        }
-                        .buttonStyle(.plain)
-                        .id(minute)
-                    }
-                }
-                .scrollTargetLayout()
-            }
-            .scrollIndicators(.hidden)
-            .scrollTargetBehavior(.viewAligned)
-            .scrollPosition(id: $scrollPosition, anchor: .center)
-            .contentMargins(.horizontal, 137, for: .scrollContent)
-            .frame(height: 50)
+                                        .frame(
+                                            width: minute == selectedMinutes ? 2 : 1,
+                                            height: minute.isMultiple(of: 10) ? 22 : 12
+                                        )
 
-            Rectangle()
-                .fill(isTimerEnabled ? Theme.accent : Theme.phoneBorder)
-                .frame(width: 1.5, height: 34)
-                .allowsHitTesting(false)
+                                    if minute.isMultiple(of: 10) {
+                                        Text(verbatim: "\(minute)")
+                                            .font(.system(size: 10, weight: .medium, design: .rounded))
+                                            .monospacedDigit()
+                                            .foregroundStyle(
+                                                minute == selectedMinutes
+                                                    ? Theme.accent
+                                                    : Theme.phoneSecondaryText
+                                            )
+                                    } else {
+                                        Color.clear.frame(height: 12)
+                                    }
+                                }
+                                .frame(width: 22, height: 44)
+                            }
+                            .buttonStyle(.plain)
+                            .id(minute)
+                        }
+                    }
+                    .scrollTargetLayout()
+                }
+                .scrollIndicators(.hidden)
+                .scrollTargetBehavior(.viewAligned)
+                .scrollPosition(id: $scrollPosition, anchor: .center)
+                .contentMargins(
+                    .horizontal,
+                    max(0, (proxy.size.width - 22) / 2),
+                    for: .scrollContent
+                )
+                .frame(height: 50)
+
+                Rectangle()
+                    .fill(isTimerEnabled ? Theme.accent : Theme.phoneBorder)
+                    .frame(width: 1.5, height: 34)
+                    .allowsHitTesting(false)
+            }
         }
+        .frame(height: 50)
     }
 
     private func select(_ minutes: Int) {

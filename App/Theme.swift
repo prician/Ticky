@@ -8,7 +8,7 @@ enum Theme {
     static let onSecondaryButton = Color.white
     static let background = Color.black
     static let workoutTime = Color(red: 1.0, green: 0.82, blue: 0.18)
-    static let phoneBackground = Color.white
+    static let phoneBackground = Color(red: 247 / 255, green: 250 / 255, blue: 252 / 255)
     static let phoneText = Color(red: 23 / 255, green: 42 / 255, blue: 49 / 255)
     static let phoneSecondaryText = Color(red: 122 / 255, green: 138 / 255, blue: 144 / 255)
     static let phoneSurface = Color(red: 243 / 255, green: 247 / 255, blue: 248 / 255)

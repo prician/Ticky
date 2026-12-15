@@ -263,17 +263,22 @@ struct V3RecentRecordsView: View {
 
     private func formattedDistance(_ distance: Double?) -> String {
         guard let distance, distance.isFinite, distance >= 0 else { return "--" }
-        return String(format: "%.2f km", distance)
+        return "\(String(format: "%.2f", distance)) \(sharedLocalized("metric.unit.kilometers"))"
     }
 
     private func formattedEnergy(_ energy: Double?) -> String {
         guard let energy, energy.isFinite, energy >= 0 else { return "--" }
-        return "\(Int(energy.rounded())) kcal"
+        return "\(Int(energy.rounded())) \(sharedLocalized("metric.unit.kilocalories"))"
     }
 
     private func formattedPace(_ pace: TimeInterval?) -> String {
         guard let pace, pace.isFinite, pace > 0 else { return "--" }
         let totalSeconds = max(1, Int(pace.rounded()))
-        return String(format: "%d'%02d\"/km", totalSeconds / 60, totalSeconds % 60)
+        return String(
+            format: "%d'%02d\"%@",
+            totalSeconds / 60,
+            totalSeconds % 60,
+            sharedLocalized("metric.unit.per_kilometer")
+        )
     }
 }
