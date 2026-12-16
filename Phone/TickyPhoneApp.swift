@@ -11,9 +11,8 @@ func phoneLocalized(_ key: String.LocalizationValue) -> String {
 }
 
 func phoneFormat(_ key: String.LocalizationValue, _ arguments: CVarArg...) -> String {
-    String(
-        format: phoneLocalized(key),
-        locale: .current,
+    TickyLocalization.format(
+        phoneLocalized(key),
         arguments: arguments
     )
 }
@@ -23,9 +22,8 @@ func sharedLocalized(_ key: String.LocalizationValue) -> String {
 }
 
 func sharedFormat(_ key: String.LocalizationValue, _ arguments: CVarArg...) -> String {
-    String(
-        format: sharedLocalized(key),
-        locale: .current,
+    TickyLocalization.format(
+        sharedLocalized(key),
         arguments: arguments
     )
 }
@@ -895,8 +893,6 @@ private struct PhoneHomeView: View {
                 .accessibilityIdentifier("sessionTimerPicker")
             }
 
-            contextDivider
-
             trainingContextCell(
                 icon: .target,
                 value: stageTrainingConfiguration.isEnabled
@@ -904,8 +900,6 @@ private struct PhoneHomeView: View {
                     : "\(fixedBPM) spm",
                 label: stageTrainingConfiguration.isEnabled ? phoneLocalized("phone.context.total_duration") : phoneLocalized("phone.context.target")
             )
-
-            contextDivider
 
             trainingContextCell(
                 icon: .history,
@@ -973,12 +967,6 @@ private struct PhoneHomeView: View {
         default:
             (Theme.phoneSurfaceRaised, Theme.phoneSecondaryText)
         }
-    }
-
-    private var contextDivider: some View {
-        Rectangle()
-            .fill(Theme.phoneBorder)
-            .frame(width: 1, height: 38)
     }
 
     private func formattedContextDuration(_ duration: TimeInterval) -> String {

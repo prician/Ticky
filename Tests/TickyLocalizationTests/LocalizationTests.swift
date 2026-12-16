@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-import TickyLocalization
+@testable import TickyLocalization
 
 final class LocalizationTests: XCTestCase {
     func testCommonCatalogProvidesEnglishAndSimplifiedChinese() throws {
@@ -56,6 +56,21 @@ final class LocalizationTests: XCTestCase {
                 forPreferences: ["ja"]
             ).first,
             "en"
+        )
+    }
+
+    func testFormatNormalizesIntArgumentsForLongLongPlaceholders() {
+        let normalized = TickyLocalization.normalizedFormatArguments([10, 170])
+
+        XCTAssertTrue(normalized[0] is Int64)
+        XCTAssertTrue(normalized[1] is Int64)
+        XCTAssertEqual(
+            TickyLocalization.format(
+                "%lld min · %lld spm",
+                locale: Locale(identifier: "en_US_POSIX"),
+                arguments: [10, 170]
+            ),
+            "10 min · 170 spm"
         )
     }
 

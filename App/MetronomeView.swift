@@ -9,9 +9,8 @@ enum WatchLocalization {
     }
 
     static func format(_ key: String.LocalizationValue, _ arguments: CVarArg...) -> String {
-        String(
-            format: String(localized: key, bundle: Bundle.main),
-            locale: Locale.current,
+        TickyLocalization.format(
+            String(localized: key, bundle: Bundle.main),
             arguments: arguments
         )
     }
@@ -21,9 +20,8 @@ enum WatchLocalization {
     }
 
     static func sharedFormat(_ key: String.LocalizationValue, _ arguments: CVarArg...) -> String {
-        String(
-            format: String(localized: key, bundle: TickyLocalization.bundle),
-            locale: Locale.current,
+        TickyLocalization.format(
+            String(localized: key, bundle: TickyLocalization.bundle),
             arguments: arguments
         )
     }
