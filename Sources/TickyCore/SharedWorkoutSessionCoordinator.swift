@@ -18,6 +18,7 @@ public final class SharedWorkoutSessionCoordinator {
     public var onWorkoutSessionStarted: ((Date, UUID) -> Void)?
     public var onLocalWorkoutStarted: ((Date) -> Void)?
     public var onLocalWorkoutAbandoned: (() -> Void)?
+    public var onWatchLaunchRequested: (() -> Void)?
 
     private var startedSessionIDs: Set<UUID> = []
     private var activeSessionID: UUID?
@@ -42,7 +43,11 @@ public final class SharedWorkoutSessionCoordinator {
         using snapshot: WorkoutExecutionSnapshot
     ) -> SharedWorkoutBeginOutcome {
         discardActiveWorkoutIfNeeded()
-        return begin(core.beginIPhoneWorkout(using: snapshot))
+        let outcome = begin(core.beginIPhoneWorkout(using: snapshot))
+        if outcome == .started {
+            onWatchLaunchRequested?()
+        }
+        return outcome
     }
 
     @discardableResult

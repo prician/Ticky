@@ -306,6 +306,11 @@ struct TickyPhoneApp: App {
         workoutCoordinator.onLocalWorkoutAbandoned = { [weak workoutRuntime] in
             workoutRuntime?.discardActiveWorkout()
         }
+        workoutCoordinator.onWatchLaunchRequested = { [weak workoutRuntime] in
+            Task { @MainActor in
+                await workoutRuntime?.launchWatchApp()
+            }
+        }
         workoutCoordinator.onRemoteRecord = { [weak workoutRuntime] record, state in
             workoutRuntime?.handleRemoteRecord(record, state: state)
         }

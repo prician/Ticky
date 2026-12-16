@@ -1,4 +1,5 @@
 import Foundation
+import HealthKit
 import SwiftUI
 import TickyCore
 import TickyWatchAudio
@@ -6,8 +7,41 @@ import WatchKit
 
 private let v2WorkoutMigrationCompletedKey = "ticky.v2WorkoutMigration.completed"
 
+@MainActor
+private final class WatchWorkoutLaunchBridge {
+    static let shared = WatchWorkoutLaunchBridge()
+
+    private var handler: (() -> Void)?
+    private var hasPendingLaunch = false
+
+    func install(_ handler: @escaping () -> Void) {
+        self.handler = handler
+        if hasPendingLaunch {
+            hasPendingLaunch = false
+            handler()
+        }
+    }
+
+    func launch() {
+        if let handler {
+            handler()
+        } else {
+            hasPendingLaunch = true
+        }
+    }
+}
+
+@MainActor
+final class TickyWatchAppDelegate: NSObject, WKApplicationDelegate {
+    func handle(_ workoutConfiguration: HKWorkoutConfiguration) {
+        WatchWorkoutLaunchBridge.shared.launch()
+    }
+}
+
 @main
 struct TickyApp: App {
+    @WKApplicationDelegateAdaptor(TickyWatchAppDelegate.self)
+    private var appDelegate
     @Environment(\.scenePhase) private var scenePhase
     @State private var session: MetronomeSession
     @State private var workoutRuntime: V3WorkoutRuntime
@@ -76,6 +110,9 @@ struct TickyApp: App {
             workoutRuntime?.handleRemoteRecord(record, state: state)
         }
         workoutSyncTransport.attach(to: workoutSyncCore)
+        WatchWorkoutLaunchBridge.shared.install {
+            workoutSyncTransport.activate()
+        }
         workoutRuntime.metricsSyncSender = { payload in
             workoutSyncTransport.sendMetrics(payload)
         }

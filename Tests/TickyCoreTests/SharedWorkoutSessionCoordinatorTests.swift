@@ -4,6 +4,93 @@ import TickyCore
 
 @MainActor
 final class SharedWorkoutSessionCoordinatorTests: XCTestCase {
+    func testiPhone成功开始运动时请求启动WatchApp() throws {
+        let clock = CoordinatorClock(date: date(50))
+        let session = makeSession(clock: clock)
+        XCTAssertTrue(session.configureFixedCadence(
+            bpm: try XCTUnwrap(BPM(180)),
+            singleStageTimer: .off
+        ))
+        let snapshot = try XCTUnwrap(session.makeExecutionSnapshot())
+        let core = SharedWorkoutSyncCore(
+            localDevice: phoneIdentity,
+            transport: InMemoryCoordinatorTransport(),
+            clock: clock
+        )
+        let coordinator = SharedWorkoutSessionCoordinator(
+            core: core,
+            session: session,
+            localDevice: phoneIdentity
+        )
+        var watchLaunchRequestCount = 0
+        coordinator.onWatchLaunchRequested = {
+            watchLaunchRequestCount += 1
+        }
+
+        XCTAssertEqual(coordinator.beginIPhoneWorkout(using: snapshot), .started)
+
+        XCTAssertEqual(watchLaunchRequestCount, 1)
+    }
+
+    func testiPhone无效快照不请求启动WatchApp() {
+        let clock = CoordinatorClock(date: date(60))
+        let session = makeSession(clock: clock)
+        let core = SharedWorkoutSyncCore(
+            localDevice: phoneIdentity,
+            transport: InMemoryCoordinatorTransport(),
+            clock: clock
+        )
+        let coordinator = SharedWorkoutSessionCoordinator(
+            core: core,
+            session: session,
+            localDevice: phoneIdentity
+        )
+        var watchLaunchRequestCount = 0
+        coordinator.onWatchLaunchRequested = {
+            watchLaunchRequestCount += 1
+        }
+        let invalidSnapshot = WorkoutExecutionSnapshot(
+            mode: .fixedCadence,
+            stages: [],
+            initialBPM: BPM(180)!,
+            singleStageTimer: nil,
+            capturedAt: clock.now()
+        )
+
+        XCTAssertEqual(
+            coordinator.beginIPhoneWorkout(using: invalidSnapshot),
+            .invalidSnapshot
+        )
+        XCTAssertEqual(watchLaunchRequestCount, 0)
+    }
+
+    func testWatch本地开始运动不请求启动WatchApp() {
+        let clock = CoordinatorClock(date: date(70))
+        let session = makeSession(clock: clock)
+        let core = SharedWorkoutSyncCore(
+            localDevice: watchIdentity,
+            transport: InMemoryCoordinatorTransport(),
+            clock: clock
+        )
+        let coordinator = SharedWorkoutSessionCoordinator(
+            core: core,
+            session: session,
+            localDevice: watchIdentity
+        )
+        var watchLaunchRequestCount = 0
+        coordinator.onWatchLaunchRequested = {
+            watchLaunchRequestCount += 1
+        }
+
+        XCTAssertEqual(
+            coordinator.beginWatchWorkout(
+                using: makeFixedSnapshot(bpm: 180, at: clock.now())
+            ),
+            .started
+        )
+        XCTAssertEqual(watchLaunchRequestCount, 0)
+    }
+
     func test协调层使用共享记录ID结束本地运动() throws {
         let clock = CoordinatorClock(date: date(100))
         let session = makeSession(clock: clock)

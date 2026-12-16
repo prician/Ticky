@@ -145,6 +145,23 @@
         }
       }
     },
+    "health.watch_launch_failure": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t open Ticky on Apple Watch. This workout will continue."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未能在 Apple Watch 上打开，本次运动继续"
+          }
+        }
+      }
+    },
     "health.write_failure": {
       "extractionState": "manual",
       "localizations": {

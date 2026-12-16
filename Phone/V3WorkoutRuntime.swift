@@ -80,6 +80,22 @@ final class V3WorkoutRuntime {
         await ensureHealthAuthorization()
     }
 
+#if os(iOS)
+    func launchWatchApp() async {
+        guard deviceRole == .iPhone,
+              !skipsHealthWorkoutForUITesting else { return }
+        guard await healthAdapter.launchWatchApp() else {
+            showToast(
+                String(
+                    localized: "health.watch_launch_failure",
+                    bundle: TickyLocalization.bundle
+                )
+            )
+            return
+        }
+    }
+#endif
+
     func startHealthWorkout(at startDate: Date, sessionID: UUID? = nil) async {
         activeWorkoutStartedAt = startDate
         activeWorkoutSessionID = sessionID

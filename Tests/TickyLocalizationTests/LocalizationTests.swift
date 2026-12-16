@@ -28,6 +28,14 @@ final class LocalizationTests: XCTestCase {
             "无法写入健康数据"
         )
         XCTAssertEqual(
+            english.localizedString(forKey: "health.watch_launch_failure", value: nil, table: nil),
+            "Couldn’t open Ticky on Apple Watch. This workout will continue."
+        )
+        XCTAssertEqual(
+            simplifiedChinese.localizedString(forKey: "health.watch_launch_failure", value: nil, table: nil),
+            "未能在 Apple Watch 上打开，本次运动继续"
+        )
+        XCTAssertEqual(
             simplifiedChinese.localizedString(forKey: "workout.status_playing", value: nil, table: nil),
             "运动中"
         )

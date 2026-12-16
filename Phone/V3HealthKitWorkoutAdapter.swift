@@ -43,6 +43,23 @@ final class V3HealthKitWorkoutAdapter: NSObject, V3WorkoutHealthAdapting {
         return authorization
     }
 
+#if os(iOS)
+    func launchWatchApp() async -> Bool {
+        guard HKHealthStore.isHealthDataAvailable() else { return false }
+
+        let configuration = HKWorkoutConfiguration()
+        configuration.activityType = .running
+        configuration.locationType = .outdoor
+
+        do {
+            try await healthStore.startWatchApp(toHandle: configuration)
+            return true
+        } catch {
+            return false
+        }
+    }
+#endif
+
     func startWorkout(at startDate: Date) async -> Bool {
         discardWorkout()
         latestMetrics = V3WorkoutMetrics()
