@@ -17,7 +17,7 @@ struct V3WatchWorkoutMetricsView: View {
         _ first: V3WorkoutMetricCell,
         _ second: V3WorkoutMetricCell
     ) -> some View {
-        HStack(spacing: adapt(5)) {
+        HStack(spacing: adapt(6)) {
             metricCell(first)
             metricCell(second)
         }
@@ -49,11 +49,50 @@ struct V3WatchWorkoutMetricsView: View {
         }
     }
 
+    private func metricSymbol(_ id: V3WorkoutMetricID) -> String {
+        switch id {
+        case .distance:
+            "location"
+        case .energy:
+            "flame"
+        case .pace:
+            "timer"
+        case .heartRate:
+            "heart"
+        }
+    }
+
+    private func metricTint(_ id: V3WorkoutMetricID) -> Color {
+        switch id {
+        case .distance:
+            Theme.phoneSky
+        case .energy:
+            Theme.phoneCoral
+        case .pace:
+            Theme.phoneLavender
+        case .heartRate:
+            Theme.accent
+        }
+    }
+
     private func metricCell(_ cell: V3WorkoutMetricCell) -> some View {
         VStack(alignment: .leading, spacing: adapt(1)) {
+            HStack(spacing: adapt(2)) {
+                Image(systemName: metricSymbol(cell.id))
+                    .font(.system(size: adapt(8), weight: .semibold))
+                    .foregroundStyle(metricTint(cell.id))
+                    .accessibilityHidden(true)
+
+                Text(metricName(cell.id))
+                    .font(.system(size: adapt(8), weight: .medium, design: .rounded))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+            }
+
             HStack(alignment: .firstTextBaseline, spacing: adapt(2)) {
                 Text(cell.value)
-                    .font(.system(size: adapt(16), weight: .semibold, design: .rounded))
+                    .font(.system(size: adapt(15), weight: .semibold, design: .rounded))
                     .foregroundStyle(.white)
                     .monospacedDigit()
                     .lineLimit(1)
@@ -62,22 +101,11 @@ struct V3WatchWorkoutMetricsView: View {
                     .layoutPriority(1)
 
                 Text(metricUnit(cell.id))
-                    .font(.system(size: adapt(7), design: .rounded))
+                    .font(.system(size: adapt(7), weight: .medium, design: .rounded))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.75)
+                    .minimumScaleFactor(0.7)
             }
-
-            HStack(spacing: adapt(2)) {
-                if let systemImage = cell.systemImage {
-                    Image(systemName: systemImage)
-                }
-                Text(metricName(cell.id))
-            }
-            .font(.system(size: adapt(8), design: .rounded))
-            .foregroundStyle(.secondary)
-            .lineLimit(1)
-            .minimumScaleFactor(0.75)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)

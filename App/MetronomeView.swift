@@ -408,20 +408,20 @@ struct MetronomeView: View {
 
     private func workoutDataPage(adapt: AdaptiveLayout) -> some View {
         TimelineView(.periodic(from: .now, by: 1)) { _ in
-            VStack(spacing: adapt(5)) {
-                HStack {
-                    Text("T")
-                        .font(.system(size: adapt(10), weight: .bold, design: .rounded))
-                        .foregroundStyle(Theme.onAccent)
-                        .frame(width: adapt(18), height: adapt(18))
-                        .background(Theme.accent, in: RoundedRectangle(cornerRadius: adapt(5)))
-                        .accessibilityLabel("Ticky")
+            VStack(spacing: adapt(4)) {
+                HStack(spacing: adapt(4)) {
+                    Circle()
+                        .fill(workoutStatusTint)
+                        .frame(width: adapt(6), height: adapt(6))
 
-                    Spacer(minLength: 0)
+                    Text(workoutStatusText)
+                        .font(.system(size: adapt(9), weight: .semibold, design: .rounded))
                 }
+                .foregroundStyle(workoutStatusTint)
+                .frame(maxWidth: .infinity, alignment: .center)
 
                 Text(formattedDuration(session.executionDurationSeconds))
-                    .font(.system(size: adapt(26), weight: .bold, design: .rounded))
+                    .font(.system(size: adapt(25), weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(Theme.workoutTime)
                     .minimumScaleFactor(0.75)
@@ -434,7 +434,7 @@ struct MetronomeView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .padding(.horizontal, adapt(9))
-            .padding(.top, adapt(15))
+            .padding(.top, adapt(14))
             .padding(.bottom, adapt(18))
         }
         .accessibilityIdentifier("workoutDataPage")
@@ -442,10 +442,19 @@ struct MetronomeView: View {
 
     private func workoutControlPage(adapt: AdaptiveLayout) -> some View {
         VStack(spacing: adapt(4)) {
-            Text(session.state == .playing ? WatchLocalization.text("watch.status_playing") : WatchLocalization.text("watch.status_paused"))
-                .font(.system(size: adapt(13), weight: .semibold, design: .rounded))
-                .foregroundStyle(Theme.accent)
-                .lineLimit(1)
+            HStack(spacing: adapt(4)) {
+                Circle()
+                    .fill(workoutStatusTint)
+                    .frame(width: adapt(5), height: adapt(5))
+
+                Text(workoutStatusText)
+                    .lineLimit(1)
+            }
+            .font(.system(size: adapt(9), weight: .bold, design: .rounded))
+            .foregroundStyle(workoutStatusTint)
+            .padding(.horizontal, adapt(8))
+            .frame(height: adapt(22))
+            .background(workoutStatusTint.opacity(0.15), in: Capsule())
 
             Spacer(minLength: 0)
 
@@ -483,7 +492,7 @@ struct MetronomeView: View {
                     background: Theme.accent,
                     foreground: Theme.onAccent,
                     diameter: adapt(36),
-                    fontSize: adapt(15),
+                    fontSize: adapt(17),
                     action: togglePlayback
                 )
                 .accessibilityIdentifier(
@@ -496,7 +505,7 @@ struct MetronomeView: View {
                     background: Theme.secondaryButton,
                     foreground: Theme.onSecondaryButton,
                     diameter: adapt(34),
-                    fontSize: adapt(12),
+                    fontSize: adapt(15),
                     action: workoutCoordinator.requestEnd
                 )
                 .accessibilityIdentifier("endButton")
@@ -507,6 +516,16 @@ struct MetronomeView: View {
         .padding(.top, adapt(5))
         .padding(.bottom, adapt(23))
         .accessibilityIdentifier("workoutControlPage")
+    }
+
+    private var workoutStatusText: String {
+        session.state == .playing
+            ? WatchLocalization.text("watch.status_playing")
+            : WatchLocalization.text("watch.status_paused")
+    }
+
+    private var workoutStatusTint: Color {
+        session.state == .playing ? Theme.accent : Theme.phoneCoral
     }
 
     private var crownHint: String {
