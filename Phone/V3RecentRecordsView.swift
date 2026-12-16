@@ -90,15 +90,6 @@ struct V3RecentRecordsView: View {
 
             Spacer(minLength: 0)
 
-            Image(systemName: "calendar")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(Theme.phoneSecondaryText)
-                .frame(width: 32, height: 32)
-                .background(Theme.phoneSurfaceRaised, in: Circle())
-                .overlay {
-                    Circle().stroke(Theme.phoneBorder, lineWidth: 1)
-                }
-                .accessibilityHidden(true)
         }
         .padding(.horizontal, 20)
         .padding(.top, 8)
