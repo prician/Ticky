@@ -30,6 +30,21 @@ func sharedFormat(_ key: String.LocalizationValue, _ arguments: CVarArg...) -> S
     )
 }
 
+private struct PhoneTopToastBanner: View {
+    let message: String
+    let accessibilityIdentifier: String
+
+    var body: some View {
+        Text(message)
+            .font(.system(size: 14, weight: .semibold, design: .rounded))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 7)
+            .background(Color.black.opacity(0.88), in: Capsule())
+            .accessibilityIdentifier(accessibilityIdentifier)
+    }
+}
+
 func localizedTimerTitle(_ timer: SingleStageSessionTimer) -> String {
     switch timer {
     case .off:
@@ -402,19 +417,14 @@ private struct PhoneTabShell: View {
             .preferredColorScheme(.light)
 
             if let toastMessage = workoutRuntime.toastMessage ?? configurationRestoreToast {
-                Text(toastMessage)
-                    .font(.system(size: 14, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 7)
-                    .background(Color.black.opacity(0.88), in: Capsule())
-                    .padding(.top, 8)
-                    .transition(.opacity.combined(with: .move(edge: .top)))
-                    .accessibilityIdentifier(
-                        workoutRuntime.toastMessage == nil
-                            ? "configurationRestoreToast"
-                            : "healthWritebackToast"
-                    )
+                PhoneTopToastBanner(
+                    message: toastMessage,
+                    accessibilityIdentifier: workoutRuntime.toastMessage == nil
+                        ? "configurationRestoreToast"
+                        : "healthWritebackToast"
+                )
+                .padding(.top, 8)
+                .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
         .animation(.easeInOut(duration: 0.2), value: workoutRuntime.toastMessage)
@@ -527,6 +537,17 @@ private struct PhoneHomeView: View {
                         }
                 }
             }
+            .overlay(alignment: .top) {
+                if let toastMessage = workoutRuntime.toastMessage {
+                    PhoneTopToastBanner(
+                        message: toastMessage,
+                        accessibilityIdentifier: "healthWritebackToast"
+                    )
+                    .padding(.top, 8)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+                }
+            }
+            .animation(.easeInOut(duration: 0.2), value: workoutRuntime.toastMessage)
             .interactiveDismissDisabled()
         }
         .onChange(of: session.state) { oldState, newState in

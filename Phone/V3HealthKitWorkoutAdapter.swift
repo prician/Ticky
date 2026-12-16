@@ -47,9 +47,7 @@ final class V3HealthKitWorkoutAdapter: NSObject, V3WorkoutHealthAdapting {
     func launchWatchApp() async -> Bool {
         guard HKHealthStore.isHealthDataAvailable() else { return false }
 
-        let configuration = HKWorkoutConfiguration()
-        configuration.activityType = .running
-        configuration.locationType = .outdoor
+        let configuration = makeWorkoutConfiguration()
 
         do {
             try await healthStore.startWatchApp(toHandle: configuration)
@@ -66,9 +64,7 @@ final class V3HealthKitWorkoutAdapter: NSObject, V3WorkoutHealthAdapting {
 
         guard authorization == .authorized else { return false }
 
-        let configuration = HKWorkoutConfiguration()
-        configuration.activityType = .running
-        configuration.locationType = .outdoor
+        let configuration = makeWorkoutConfiguration()
 
         let builder = HKWorkoutBuilder(
             healthStore: healthStore,
@@ -160,9 +156,7 @@ final class V3HealthKitWorkoutAdapter: NSObject, V3WorkoutHealthAdapting {
         if let workoutBuilder {
             builder = workoutBuilder
         } else {
-            let configuration = HKWorkoutConfiguration()
-            configuration.activityType = .running
-            configuration.locationType = .outdoor
+            let configuration = makeWorkoutConfiguration()
             builder = HKWorkoutBuilder(
                 healthStore: healthStore,
                 configuration: configuration,
@@ -270,6 +264,13 @@ final class V3HealthKitWorkoutAdapter: NSObject, V3WorkoutHealthAdapting {
 #if os(watchOS)
         workoutSession = nil
 #endif
+    }
+
+    private func makeWorkoutConfiguration() -> HKWorkoutConfiguration {
+        let configuration = HKWorkoutConfiguration()
+        configuration.activityType = .running
+        configuration.locationType = .outdoor
+        return configuration
     }
 
     private static var distanceType: HKQuantityType? {
