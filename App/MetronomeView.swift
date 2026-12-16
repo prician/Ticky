@@ -408,23 +408,24 @@ struct MetronomeView: View {
 
     private func workoutDataPage(adapt: AdaptiveLayout) -> some View {
         TimelineView(.periodic(from: .now, by: 1)) { _ in
-            VStack(spacing: adapt(4)) {
-                HStack(spacing: adapt(4)) {
+            VStack(spacing: adapt(2)) {
+                HStack(spacing: adapt(3)) {
                     Circle()
                         .fill(workoutStatusTint)
-                        .frame(width: adapt(6), height: adapt(6))
+                        .frame(width: adapt(7), height: adapt(7))
 
                     Text(workoutStatusText)
-                        .font(.system(size: adapt(9), weight: .semibold, design: .rounded))
+                        .font(.system(size: adapt(13), weight: .semibold, design: .rounded))
                 }
                 .foregroundStyle(workoutStatusTint)
                 .frame(maxWidth: .infinity, alignment: .center)
 
                 Text(formattedDuration(session.executionDurationSeconds))
-                    .font(.system(size: adapt(25), weight: .bold, design: .rounded))
+                    .font(.system(size: adapt(40), weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(Theme.workoutTime)
-                    .minimumScaleFactor(0.75)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.9)
                     .accessibilityIdentifier("workoutDuration")
 
                 V3WatchWorkoutMetricsView(
@@ -433,41 +434,41 @@ struct MetronomeView: View {
                 )
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .padding(.horizontal, adapt(9))
-            .padding(.top, adapt(14))
-            .padding(.bottom, adapt(18))
+            .padding(.horizontal, adapt(7))
+            .padding(.top, adapt(6))
+            .padding(.bottom, adapt(14))
         }
         .accessibilityIdentifier("workoutDataPage")
     }
 
     private func workoutControlPage(adapt: AdaptiveLayout) -> some View {
-        VStack(spacing: adapt(4)) {
+        VStack(spacing: adapt(2)) {
             HStack(spacing: adapt(4)) {
                 Circle()
                     .fill(workoutStatusTint)
-                    .frame(width: adapt(5), height: adapt(5))
+                    .frame(width: adapt(7), height: adapt(7))
 
                 Text(workoutStatusText)
                     .lineLimit(1)
             }
-            .font(.system(size: adapt(9), weight: .bold, design: .rounded))
+            .font(.system(size: adapt(13), weight: .bold, design: .rounded))
             .foregroundStyle(workoutStatusTint)
-            .padding(.horizontal, adapt(8))
-            .frame(height: adapt(22))
+            .padding(.horizontal, adapt(10))
+            .frame(height: adapt(28))
             .background(workoutStatusTint.opacity(0.15), in: Capsule())
 
             Spacer(minLength: 0)
 
             HStack(alignment: .lastTextBaseline, spacing: adapt(3)) {
                 Text(session.bpm.value, format: .number)
-                    .font(.system(size: adapt(30), weight: .bold, design: .rounded))
+                    .font(.system(size: adapt(42), weight: .bold, design: .rounded))
                     .lineLimit(1)
                     .minimumScaleFactor(0.62)
                     .allowsTightening(true)
                     .layoutPriority(1)
                     .accessibilityIdentifier("workoutCurrentSPM")
                 Text(WatchLocalization.sharedText("common.spm"))
-                    .font(.system(size: adapt(9), design: .rounded))
+                    .font(.system(size: adapt(13), design: .rounded))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .layoutPriority(2)
@@ -476,9 +477,11 @@ struct MetronomeView: View {
             .frame(maxWidth: .infinity)
 
             Text(crownHint)
-                .font(.system(size: adapt(8), design: .rounded))
+                .font(.system(size: adapt(12), design: .rounded))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .minimumScaleFactor(0.85)
                 .fixedSize(horizontal: false, vertical: true)
 
             Spacer(minLength: 0)
@@ -512,9 +515,9 @@ struct MetronomeView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(.horizontal, adapt(9))
-        .padding(.top, adapt(5))
-        .padding(.bottom, adapt(23))
+        .padding(.horizontal, adapt(7))
+        .padding(.top, adapt(3))
+        .padding(.bottom, adapt(14))
         .accessibilityIdentifier("workoutControlPage")
     }
 

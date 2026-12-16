@@ -9,6 +9,7 @@ final class V3WorkoutRuntime {
     private let healthAdapter: V3HealthKitWorkoutAdapter
     private let healthCoordinator: V3WorkoutHealthWritebackCoordinator
     private let recordStorage: any WorkoutRecordStorage
+    private let weekSummaryStorage: UserDefaultsWorkoutWeekSummaryStorage
     private let deviceID: String
     private let deviceRole: SharedWorkoutDeviceRole
     private let skipsHealthWorkoutForUITesting: Bool
@@ -19,6 +20,7 @@ final class V3WorkoutRuntime {
     private var toastToken = UUID()
 
     private(set) var records: [WorkoutRecord]
+    private(set) var weeklySummary: WorkoutWeekSummary
     private(set) var metrics = V3WorkoutMetrics()
     private(set) var toastMessage: String?
     var metricsSyncSender: ((V3WorkoutMetricSyncPayload) -> Void)?
@@ -48,6 +50,8 @@ final class V3WorkoutRuntime {
         self.healthAdapter = adapter
         self.healthCoordinator = V3WorkoutHealthWritebackCoordinator(adapter: adapter)
         self.recordStorage = UserDefaultsWorkoutRecordStorage(defaults: defaults)
+        let weekSummaryStorage = UserDefaultsWorkoutWeekSummaryStorage(defaults: defaults)
+        self.weekSummaryStorage = weekSummaryStorage
         self.deviceID = deviceID
         self.deviceRole = deviceRole
         var skipsHealthWorkoutForUITesting = false
@@ -58,22 +62,56 @@ final class V3WorkoutRuntime {
         #endif
         self.skipsHealthWorkoutForUITesting = skipsHealthWorkoutForUITesting
 
-        let storedRecords = recordStorage.loadWorkoutRecords()
-        if !storedRecords.isEmpty {
-            records = storedRecords
-        } else {
+        var storedRecords = recordStorage.loadWorkoutRecords()
+        if storedRecords.isEmpty {
             let migrated = V2WorkoutMigration.records(in: defaults)
-            records = WorkoutRecordRetention.keepingLatest(migrated)
-            recordStorage.saveWorkoutRecords(records)
+            storedRecords = WorkoutRecordRetention.keepingLatest(migrated)
         }
 
         #if DEBUG
         if let count = Self.uiTestingRecordCount(),
            let fixture = Self.fixtureRecords(count: count) {
-            records = fixture
-            recordStorage.saveWorkoutRecords(records)
+            storedRecords = fixture
         }
         #endif
+
+        let now = Date()
+        var storedWeekSummary = weekSummaryStorage.loadWeekSummary()
+        #if DEBUG
+        if Self.uiTestingRecordCount() != nil {
+            storedWeekSummary = nil
+        }
+        #endif
+        var resolvedWeekSummary = storedWeekSummary?.normalized(for: now)
+            ?? WorkoutWeekSummary(now: now)
+        if storedWeekSummary == nil {
+            storedRecords.forEach { resolvedWeekSummary.add($0) }
+        }
+        let retainedRecords = WorkoutRecordRetention.keepingLatest(
+            storedRecords,
+            currentWeekWorkoutCount: resolvedWeekSummary.workoutCount
+        )
+        records = retainedRecords
+        weeklySummary = resolvedWeekSummary
+        recordStorage.saveWorkoutRecords(retainedRecords)
+        weekSummaryStorage.saveWeekSummary(resolvedWeekSummary)
+    }
+
+    func refreshWeekState(now: Date = Date()) {
+        let normalized = weeklySummary.normalized(for: now)
+        if normalized != weeklySummary {
+            weeklySummary = normalized
+            weekSummaryStorage.saveWeekSummary(weeklySummary)
+        }
+
+        let retained = WorkoutRecordRetention.keepingLatest(
+            records,
+            currentWeekWorkoutCount: weeklySummary.workoutCount
+        )
+        if retained != records {
+            records = retained
+            recordStorage.saveWorkoutRecords(retained)
+        }
     }
 
     func prepareForWorkout() async {
@@ -177,7 +215,15 @@ final class V3WorkoutRuntime {
     ) {
         guard !records.contains(where: { $0.id == record.id }) else { return }
 
-        records = WorkoutRecordRetention.keepingLatest(records + [record])
+        refreshWeekState()
+        var updatedWeekSummary = weeklySummary
+        updatedWeekSummary.add(record)
+        weeklySummary = updatedWeekSummary
+        weekSummaryStorage.saveWeekSummary(updatedWeekSummary)
+        records = WorkoutRecordRetention.keepingLatest(
+            records + [record],
+            currentWeekWorkoutCount: weeklySummary.workoutCount
+        )
         recordStorage.saveWorkoutRecords(records)
 
         guard writerMark.shouldWrite(from: deviceID) else {

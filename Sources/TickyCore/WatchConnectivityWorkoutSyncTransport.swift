@@ -10,18 +10,29 @@ public enum WatchConnectivityWorkoutSyncError: Error, Equatable {
     case invalidPayload
 }
 
+private enum SharedWorkoutWireKey {
+    static let latestStateRequest = "workoutLatestStateRequest"
+    static let emptyReply = "workoutEmptyReply"
+    static let endedAcknowledgement = "workoutEndedAcknowledgement"
+}
+
 @MainActor
 public final class WatchConnectivityWorkoutSyncTransport: NSObject,
     SharedWorkoutSyncTransport {
     private let session: WCSession
+    private let endedOutbox: SharedWorkoutEndedOutbox
     private weak var core: SharedWorkoutSyncCore?
     private var activationRequested = false
     private var latestState: SharedWorkoutExecutionState?
     private var lastMetricsUserInfoSentAt: Date?
     public var onMetricsReceived: ((V3WorkoutMetricSyncPayload) -> Void)?
 
-    public init(session: WCSession = .default) {
+    public init(
+        session: WCSession = .default,
+        endedOutbox: SharedWorkoutEndedOutbox = SharedWorkoutEndedOutbox()
+    ) {
         self.session = session
+        self.endedOutbox = endedOutbox
     }
 
     public var isCounterpartAvailable: Bool {
@@ -50,6 +61,7 @@ public final class WatchConnectivityWorkoutSyncTransport: NSObject,
         session.delegate = self
         guard session.activationState != .activated else {
             activationRequested = false
+            synchronizeAfterActivation()
             return
         }
         guard !activationRequested else { return }
@@ -59,6 +71,9 @@ public final class WatchConnectivityWorkoutSyncTransport: NSObject,
 
     public func send(_ state: SharedWorkoutExecutionState) throws {
         latestState = state
+        if state.phase == .ended {
+            endedOutbox.store(state)
+        }
         guard WCSession.isSupported() else {
             throw WatchConnectivityWorkoutSyncError.unsupported
         }
@@ -80,9 +95,50 @@ public final class WatchConnectivityWorkoutSyncTransport: NSObject,
         guard !context.isEmpty else {
             throw WatchConnectivityWorkoutSyncError.invalidPayload
         }
-        try session.updateApplicationContext(context)
-        if session.isReachable {
-            session.sendMessage(context, replyHandler: nil, errorHandler: nil)
+
+        var contextError: (any Error)?
+        do {
+            try session.updateApplicationContext(context)
+        } catch {
+            contextError = error
+        }
+
+        if state.phase == .ended {
+            deliverEndedState(context)
+        } else if session.isReachable {
+            session.sendMessage(
+                context,
+                replyHandler: nil,
+                errorHandler: nil
+            )
+        }
+
+        if let contextError {
+            throw contextError
+        }
+    }
+
+    public func requestLatestState() async -> SharedWorkoutExecutionState? {
+        guard WCSession.isSupported(),
+              session.activationState == .activated,
+              session.isReachable else {
+            return nil
+        }
+        #if os(iOS)
+        guard session.isPaired, session.isWatchAppInstalled else { return nil }
+        #else
+        guard session.isCompanionAppInstalled else { return nil }
+        #endif
+
+        let request = [SharedWorkoutWireKey.latestStateRequest: true]
+        let gate = SharedWorkoutOneShotReply()
+        return await withCheckedContinuation { continuation in
+            gate.install(continuation)
+            Self.sendLatestStateRequest(request, using: session, gate: gate)
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(1))
+                gate.finish(nil)
+            }
         }
     }
 
@@ -96,7 +152,11 @@ public final class WatchConnectivityWorkoutSyncTransport: NSObject,
         guard !message.isEmpty else { return }
 
         if session.isReachable {
-            session.sendMessage(message, replyHandler: nil, errorHandler: nil)
+            session.sendMessage(
+                message,
+                replyHandler: nil,
+                errorHandler: nil
+            )
             return
         }
 
@@ -107,6 +167,59 @@ public final class WatchConnectivityWorkoutSyncTransport: NSObject,
         lastMetricsUserInfoSentAt = now
         session.transferUserInfo(message)
     }
+
+    private func synchronizeAfterActivation() {
+        resendLatestState()
+        resendPendingEndedStates()
+        guard isCounterpartAvailable else { return }
+        Task { @MainActor [weak self] in
+            await self?.core?.requestLatestState()
+        }
+    }
+
+    private func resendLatestState() {
+        guard let latestState, latestState.phase != .ended else { return }
+        do {
+            try send(latestState)
+        } catch {
+            core?.syncTransportDidBecomeUnavailable()
+        }
+    }
+
+    private func resendPendingEndedStates() {
+        guard session.activationState == .activated else { return }
+        for state in endedOutbox.all() {
+            let payload = SharedWorkoutSyncPayload(state: state)
+            let context = payload.applicationContext
+            guard !context.isEmpty else { continue }
+            deliverEndedState(context)
+        }
+    }
+
+    private func deliverEndedState(_ context: [String: Any]) {
+        guard session.activationState == .activated else { return }
+        session.transferUserInfo(context)
+        if session.isReachable {
+            session.sendMessage(
+                context,
+                replyHandler: nil,
+                errorHandler: nil
+            )
+        }
+    }
+
+    private func acknowledgeEnded(recordID: UUID) {
+        guard session.activationState == .activated else { return }
+        let message = [SharedWorkoutWireKey.endedAcknowledgement: recordID.uuidString]
+        session.transferUserInfo(message)
+        if session.isReachable {
+            session.sendMessage(
+                message,
+                replyHandler: nil,
+                errorHandler: nil
+            )
+        }
+    }
 }
 
 extension WatchConnectivityWorkoutSyncTransport: WCSessionDelegate {
@@ -115,14 +228,13 @@ extension WatchConnectivityWorkoutSyncTransport: WCSessionDelegate {
         activationDidCompleteWith activationState: WCSessionActivationState,
         error: (any Error)?
     ) {
-        let failed = error != nil
         Task { @MainActor [weak self] in
             self?.activationRequested = false
-            if failed {
+            guard error == nil, activationState == .activated else {
                 self?.core?.syncTransportDidBecomeUnavailable()
-            } else {
-                self?.resendLatestState()
+                return
             }
+            self?.synchronizeAfterActivation()
         }
     }
 
@@ -130,46 +242,63 @@ extension WatchConnectivityWorkoutSyncTransport: WCSessionDelegate {
         _ session: WCSession,
         didReceiveApplicationContext applicationContext: [String: Any]
     ) {
-        receive(applicationContext)
+        handleIncoming(applicationContext)
     }
 
     public nonisolated func session(
         _ session: WCSession,
         didReceiveMessage message: [String: Any]
     ) {
-        if let payload = V3WorkoutMetricSyncPayload(message: message) {
+        handleIncoming(message)
+    }
+
+    public nonisolated func session(
+        _ session: WCSession,
+        didReceiveMessage message: [String: Any],
+        replyHandler: @escaping ([String: Any]) -> Void
+    ) {
+        if Self.isLatestStateRequest(message) {
+            let reply = SharedWorkoutReplyHandler(replyHandler)
             Task { @MainActor [weak self] in
-                self?.onMetricsReceived?(payload)
+                guard let self, let state = self.core?.stateForSyncRequest else {
+                    reply.send([SharedWorkoutWireKey.emptyReply: true])
+                    return
+                }
+                reply.send(SharedWorkoutSyncPayload(state: state).applicationContext)
             }
             return
         }
-        receive(message)
+
+        handleIncoming(message)
+        replyHandler([SharedWorkoutWireKey.emptyReply: true])
     }
 
     public nonisolated func session(
         _ session: WCSession,
         didReceiveUserInfo userInfo: [String: Any]
     ) {
-        if let payload = V3WorkoutMetricSyncPayload(message: userInfo) {
-            Task { @MainActor [weak self] in
-                self?.onMetricsReceived?(payload)
-            }
-        }
+        handleIncoming(userInfo)
     }
 
     public nonisolated func sessionReachabilityDidChange(_ session: WCSession) {
-        if session.activationState != .activated {
-            Task { @MainActor [weak self] in
-                self?.activate()
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            if self.session.activationState != .activated {
+                self.activate()
+            } else if self.session.isReachable {
+                self.synchronizeAfterActivation()
             }
         }
     }
 
     #if os(iOS)
     public nonisolated func sessionWatchStateDidChange(_ session: WCSession) {
-        if session.activationState != .activated {
-            Task { @MainActor [weak self] in
-                self?.activate()
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            if self.session.activationState != .activated {
+                self.activate()
+            } else if self.session.isReachable {
+                self.synchronizeAfterActivation()
             }
         }
     }
@@ -183,22 +312,94 @@ extension WatchConnectivityWorkoutSyncTransport: WCSessionDelegate {
     }
     #endif
 
-    private nonisolated func receive(_ context: [String: Any]) {
-        guard let payload = SharedWorkoutSyncPayload(applicationContext: context) else {
+    private nonisolated static func sendLatestStateRequest(
+        _ request: [String: Any],
+        using session: WCSession,
+        gate: SharedWorkoutOneShotReply
+    ) {
+        session.sendMessage(
+            request,
+            replyHandler: { reply in
+                let payload = SharedWorkoutSyncPayload(applicationContext: reply)
+                gate.finish(payload?.state)
+            },
+            errorHandler: { _ in
+                gate.finish(nil)
+            }
+        )
+    }
+
+    private nonisolated static func isLatestStateRequest(_ message: [String: Any]) -> Bool {
+        message[SharedWorkoutWireKey.latestStateRequest] as? Bool == true
+    }
+
+    private nonisolated static func acknowledgedRecordID(
+        in message: [String: Any]
+    ) -> UUID? {
+        guard let value = message[SharedWorkoutWireKey.endedAcknowledgement] as? String else {
+            return nil
+        }
+        return UUID(uuidString: value)
+    }
+
+    private nonisolated func handleIncoming(_ message: [String: Any]) {
+        if let payload = V3WorkoutMetricSyncPayload(message: message) {
+            Task { @MainActor [weak self] in
+                self?.onMetricsReceived?(payload)
+            }
+            return
+        }
+
+        if let recordID = Self.acknowledgedRecordID(in: message) {
+            Task { @MainActor [weak self] in
+                self?.endedOutbox.remove(recordID: recordID)
+            }
+            return
+        }
+
+        guard let payload = SharedWorkoutSyncPayload(applicationContext: message) else {
             return
         }
         Task { @MainActor [weak self] in
-            self?.core?.receiveRemoteState(payload.state)
+            guard let self else { return }
+            self.core?.receiveRemoteState(payload.state)
+            if payload.state.phase == .ended {
+                self.acknowledgeEnded(recordID: payload.state.session.recordID)
+            }
         }
     }
+}
 
-    private func resendLatestState() {
-        guard let latestState else { return }
-        do {
-            try send(latestState)
-        } catch {
-            core?.syncTransportDidBecomeUnavailable()
-        }
+private final class SharedWorkoutOneShotReply: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<SharedWorkoutExecutionState?, Never>?
+
+    func install(
+        _ continuation: CheckedContinuation<SharedWorkoutExecutionState?, Never>
+    ) {
+        lock.lock()
+        self.continuation = continuation
+        lock.unlock()
+    }
+
+    func finish(_ state: SharedWorkoutExecutionState?) {
+        lock.lock()
+        let continuation = self.continuation
+        self.continuation = nil
+        lock.unlock()
+        continuation?.resume(returning: state)
+    }
+}
+
+private final class SharedWorkoutReplyHandler: @unchecked Sendable {
+    private let handler: ([String: Any]) -> Void
+
+    init(_ handler: @escaping ([String: Any]) -> Void) {
+        self.handler = handler
+    }
+
+    func send(_ reply: [String: Any]) {
+        handler(reply)
     }
 }
 #endif

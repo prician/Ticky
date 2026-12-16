@@ -452,7 +452,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fixed cadence %lld"
+            "value" : "%lld spm"
           }
         },
         "zh-Hans" : {
@@ -520,7 +520,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld stages"
+            "value" : "Stages: %lld"
           }
         },
         "zh-Hans" : {
@@ -537,7 +537,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "By time, and by status"
+            "value" : "Workouts by time and status"
           }
         },
         "zh-Hans" : {
@@ -605,13 +605,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld fewer than last week"
+            "value" : "%lld fewer than yesterday"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "比上周少 %lld 次"
+            "value" : "比昨天少 %lld 次"
           }
         }
       }
@@ -622,13 +622,30 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld more than last week"
+            "value" : "%lld more than yesterday"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "比上周多 %lld 次"
+            "value" : "比昨天多 %lld 次"
+          }
+        }
+      }
+    },
+    "phone.records.week.monday" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Workouts this week: %lld"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本周已训练 %lld 次"
           }
         }
       }
@@ -639,13 +656,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Same as last week"
+            "value" : "Same as yesterday"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "与上周持平"
+            "value" : "与昨天相同"
           }
         }
       }
@@ -656,7 +673,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld workouts · %@"
+            "value" : "Workouts: %lld · %@"
           }
         },
         "zh-Hans" : {

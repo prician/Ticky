@@ -191,14 +191,118 @@ public struct WorkoutRecord: Identifiable, Equatable, Codable, Sendable {
     }
 }
 
+public struct WorkoutDaySummary: Codable, Equatable, Sendable {
+    public let date: Date
+    public let workoutCount: Int
+    public let durationSeconds: TimeInterval
+
+    public init(date: Date, workoutCount: Int, durationSeconds: TimeInterval) {
+        self.date = date
+        self.workoutCount = workoutCount
+        self.durationSeconds = durationSeconds
+    }
+}
+
+public struct WorkoutWeekSummary: Codable, Equatable, Sendable {
+    public let weekStart: Date
+    public private(set) var days: [WorkoutDaySummary]
+
+    public init(now: Date = Date(), calendar: Calendar = .current) {
+        self.init(weekStart: Self.weekStart(for: now, calendar: calendar), calendar: calendar)
+    }
+
+    public init(weekStart: Date, calendar: Calendar = .current) {
+        let resolvedStart = Self.weekStart(for: weekStart, calendar: calendar)
+        self.weekStart = resolvedStart
+        self.days = (0..<7).compactMap { offset in
+            guard let date = calendar.date(byAdding: .day, value: offset, to: resolvedStart) else {
+                return nil
+            }
+            return WorkoutDaySummary(
+                date: calendar.startOfDay(for: date),
+                workoutCount: 0,
+                durationSeconds: 0
+            )
+        }
+    }
+
+    public var workoutCount: Int {
+        days.reduce(0) { $0 + $1.workoutCount }
+    }
+
+    public var durationSeconds: TimeInterval {
+        days.reduce(0) { $0 + $1.durationSeconds }
+    }
+
+    public func workoutCount(on date: Date, calendar: Calendar = .current) -> Int {
+        guard let index = dayIndex(for: date, calendar: calendar) else { return 0 }
+        return days[index].workoutCount
+    }
+
+    public mutating func add(_ record: WorkoutRecord, calendar: Calendar = .current) {
+        guard let index = dayIndex(for: record.date, calendar: calendar) else { return }
+        let day = days[index]
+        days[index] = WorkoutDaySummary(
+            date: day.date,
+            workoutCount: day.workoutCount + 1,
+            durationSeconds: day.durationSeconds + record.durationSeconds
+        )
+    }
+
+    public func normalized(for now: Date = Date(), calendar: Calendar = .current) -> WorkoutWeekSummary {
+        let currentWeekStart = Self.weekStart(for: now, calendar: calendar)
+        guard currentWeekStart == weekStart else {
+            return WorkoutWeekSummary(weekStart: currentWeekStart, calendar: calendar)
+        }
+        return self
+    }
+
+    public static func weekStart(for date: Date, calendar: Calendar = .current) -> Date {
+        var mondayFirstCalendar = calendar
+        mondayFirstCalendar.firstWeekday = 2
+        let dayStart = mondayFirstCalendar.startOfDay(for: date)
+        let weekday = mondayFirstCalendar.component(.weekday, from: dayStart)
+        let daysSinceMonday = (weekday + 5) % 7
+        return mondayFirstCalendar.date(
+            byAdding: .day,
+            value: -daysSinceMonday,
+            to: dayStart
+        ) ?? dayStart
+    }
+
+    private func dayIndex(for date: Date, calendar: Calendar) -> Int? {
+        let dayStart = calendar.startOfDay(for: date)
+        let difference = calendar.dateComponents([.day], from: weekStart, to: dayStart).day
+        guard let difference, (0..<7).contains(difference), difference < days.count else {
+            return nil
+        }
+        return difference
+    }
+}
+
 public enum WorkoutRecordRetention {
+    public static func limit(currentWeekWorkoutCount: Int) -> Int {
+        max(WorkoutRecord.maximumRecentCount, currentWeekWorkoutCount)
+    }
+
     public static func keepingLatest(_ records: [WorkoutRecord]) -> [WorkoutRecord] {
+        keepingLatest(records, limit: WorkoutRecord.maximumRecentCount)
+    }
+
+    public static func keepingLatest(
+        _ records: [WorkoutRecord],
+        currentWeekWorkoutCount: Int
+    ) -> [WorkoutRecord] {
+        keepingLatest(records, limit: limit(currentWeekWorkoutCount: currentWeekWorkoutCount))
+    }
+
+    static func keepingLatest(_ records: [WorkoutRecord], limit: Int) -> [WorkoutRecord] {
         var seenIDs = Set<UUID>()
         return Array(
             records
                 .sorted { $0.date > $1.date }
                 .filter { seenIDs.insert($0.id).inserted }
-                .prefix(WorkoutRecord.maximumRecentCount)
+                .prefix(max(0, limit))
         )
     }
 }
@@ -222,12 +326,32 @@ public struct UserDefaultsWorkoutRecordStorage: WorkoutRecordStorage {
               let records = try? JSONDecoder().decode([WorkoutRecord].self, from: data) else {
             return []
         }
-        return WorkoutRecordRetention.keepingLatest(records)
+        return WorkoutRecordRetention.keepingLatest(records, limit: records.count)
     }
 
     nonisolated public func saveWorkoutRecords(_ records: [WorkoutRecord]) {
-        let retained = WorkoutRecordRetention.keepingLatest(records)
+        let retained = WorkoutRecordRetention.keepingLatest(records, limit: records.count)
         guard let data = try? JSONEncoder().encode(retained) else { return }
         defaults.set(data, forKey: Self.workoutRecordsKey)
+    }
+}
+
+public struct UserDefaultsWorkoutWeekSummaryStorage {
+    private static let weekSummaryKey = "ticky.workoutWeekSummary.v1"
+
+    private let defaults: UserDefaults
+
+    nonisolated public init(defaults: UserDefaults) {
+        self.defaults = defaults
+    }
+
+    nonisolated public func loadWeekSummary() -> WorkoutWeekSummary? {
+        guard let data = defaults.data(forKey: Self.weekSummaryKey) else { return nil }
+        return try? JSONDecoder().decode(WorkoutWeekSummary.self, from: data)
+    }
+
+    nonisolated public func saveWeekSummary(_ summary: WorkoutWeekSummary) {
+        guard let data = try? JSONEncoder().encode(summary) else { return }
+        defaults.set(data, forKey: Self.weekSummaryKey)
     }
 }

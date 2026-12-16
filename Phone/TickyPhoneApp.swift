@@ -245,13 +245,6 @@ struct TickyGlyphTile: View {
     }
 }
 
-private struct WeeklyRhythmDay: Identifiable {
-    let id: Int
-    let label: String
-    let count: Int
-    let isToday: Bool
-}
-
 @main
 struct TickyPhoneApp: App {
     @Environment(\.scenePhase) private var scenePhase
@@ -350,6 +343,7 @@ struct TickyPhoneApp: App {
                 }
                 .onChange(of: scenePhase) { _, phase in
                     guard phase == .active else { return }
+                    workoutRuntime.refreshWeekState()
                     workoutSyncTransport.activate()
                 }
         }
@@ -404,6 +398,7 @@ private struct PhoneTabShell: View {
 
                 V3RecentRecordsView(
                     records: workoutRuntime.records,
+                    weeklySummary: workoutRuntime.weeklySummary,
                     restore: restore
                 )
                     .tabItem {
@@ -481,7 +476,7 @@ private struct PhoneHomeView: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            Theme.phoneBackground.ignoresSafeArea()
+            PhoneHomeBackground().ignoresSafeArea()
 
             if let error = session.error {
                 playbackErrorView(error: error)
@@ -645,8 +640,8 @@ private struct PhoneHomeView: View {
     }
 
     private var weeklyRhythmStrip: some View {
-        let days = weeklyRhythmDays
-        let summary = weeklyRhythmSummary(for: days)
+        let days = workoutRuntime.weeklySummary.days
+        let summary = phoneWeeklyComparisonText(for: workoutRuntime.weeklySummary)
 
         return HStack(alignment: .bottom, spacing: 14) {
             VStack(alignment: .leading, spacing: 5) {
@@ -667,20 +662,26 @@ private struct PhoneHomeView: View {
             Spacer(minLength: 8)
 
             HStack(alignment: .bottom, spacing: 8) {
-                ForEach(days) { day in
+                ForEach(days, id: \.date) { day in
+                    let isToday = Calendar.current.isDateInToday(day.date)
+                    let label = phoneWeekdayLabel(for: day.date)
                     VStack(spacing: 5) {
                         RoundedRectangle(cornerRadius: 2.5)
-                            .fill(weeklyBarColor(for: day))
-                            .frame(width: 5, height: weeklyBarHeight(for: day.count))
+                            .fill(phoneWeeklyBarColor(for: day.date, workoutCount: day.workoutCount))
+                            .frame(width: 5, height: phoneWeeklyBarHeight(for: day.workoutCount))
                             .frame(height: 24, alignment: .bottom)
 
-                        Text(day.label)
+                        Text(label)
                             .font(.system(size: 9, weight: .semibold, design: .rounded))
                             .foregroundStyle(
-                                day.isToday ? Theme.phoneMintInk : Theme.phoneSecondaryText
+                                isToday ? Theme.phoneMintInk : Theme.phoneSecondaryText
                             )
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                     }
-                    .accessibilityLabel(phoneFormat("phone.home.weekly_accessibility", day.label, day.count))
+                    .accessibilityLabel(
+                        phoneFormat("phone.home.weekly_accessibility", label, day.workoutCount)
+                    )
                 }
             }
         }
@@ -691,57 +692,6 @@ private struct PhoneHomeView: View {
                 .fill(Theme.phoneBorder)
                 .frame(height: 1)
         }
-    }
-
-    private var weeklyRhythmDays: [WeeklyRhythmDay] {
-        let calendar = Calendar.current
-        let today = calendar.startOfDay(for: Date())
-        let labels = [
-            phoneLocalized("phone.weekday.sun"),
-            phoneLocalized("phone.weekday.mon"),
-            phoneLocalized("phone.weekday.tue"),
-            phoneLocalized("phone.weekday.wed"),
-            phoneLocalized("phone.weekday.thu"),
-            phoneLocalized("phone.weekday.fri"),
-            phoneLocalized("phone.weekday.sat"),
-        ]
-
-        return (-6...0).compactMap { offset in
-            guard let date = calendar.date(byAdding: .day, value: offset, to: today) else {
-                return nil
-            }
-            let count = workoutRuntime.records.filter {
-                calendar.isDate($0.date, inSameDayAs: date)
-            }.count
-            let weekday = calendar.component(.weekday, from: date)
-            return WeeklyRhythmDay(
-                id: offset + 6,
-                label: labels[weekday - 1],
-                count: count,
-                isToday: offset == 0
-            )
-        }
-    }
-
-    private func weeklyRhythmSummary(for days: [WeeklyRhythmDay]) -> String {
-        let count = days.reduce(0) { $0 + $1.count }
-        let trainedToday = (days.last?.count ?? 0) > 0
-        if trainedToday {
-            return phoneFormat("phone.home.weekly_summary_trained", count)
-        }
-        return phoneFormat("phone.home.weekly_summary_not_started", count)
-    }
-
-    private func weeklyBarHeight(for count: Int) -> CGFloat {
-        guard count > 0 else { return 5 }
-        return min(24, 8 + CGFloat(count) * 4)
-    }
-
-    private func weeklyBarColor(for day: WeeklyRhythmDay) -> Color {
-        if day.isToday { return Theme.accent }
-        guard day.count > 0 else { return Theme.phoneText.opacity(0.13) }
-        let palette = [Theme.phoneCoral, Theme.phoneSky, Theme.phoneLavender]
-        return palette[day.id % palette.count]
     }
 
     private var cadenceSection: some View {
@@ -1090,7 +1040,9 @@ private struct PhoneHomeView: View {
             return
         }
 
-        switch workoutCoordinator.beginIPhoneWorkout(using: snapshot) {
+        switch await workoutCoordinator.beginIPhoneWorkoutAfterCheckingRemote(
+            using: snapshot
+        ) {
         case .started:
             isCountingDown = true
             showingWorkoutFlow = true
@@ -1339,7 +1291,7 @@ private struct PhoneWorkoutView: View {
                 completionDecisionView(decision)
             }
         }
-        .background(Theme.phoneBackground.ignoresSafeArea())
+        .background(PhoneWorkoutBackground().ignoresSafeArea())
         .animation(.easeInOut(duration: 0.18), value: session.state)
         .preferredColorScheme(.light)
         .confirmationDialog(

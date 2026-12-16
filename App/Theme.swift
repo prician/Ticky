@@ -59,3 +59,62 @@ struct AdaptiveLayoutReader<Content: View>: View {
         }
     }
 }
+
+struct PhoneHomeBackground: View {
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack {
+                LinearGradient(
+                    stops: [
+                        .init(color: Color(red: 250 / 255, green: 253 / 255, blue: 251 / 255), location: 0),
+                        .init(color: Color(red: 245 / 255, green: 251 / 255, blue: 248 / 255), location: 0.55),
+                        .init(color: Color(red: 250 / 255, green: 253 / 255, blue: 251 / 255), location: 1),
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+
+                RadialGradient(
+                    colors: [Theme.workoutTime.opacity(0.07), Theme.workoutTime.opacity(0)],
+                    center: UnitPoint(x: 0.14, y: 0.67),
+                    startRadius: 0,
+                    endRadius: proxy.size.width * 0.39
+                )
+
+                RadialGradient(
+                    colors: [Theme.accent.opacity(0.16), Theme.accent.opacity(0)],
+                    center: UnitPoint(x: 0.78, y: 0.25),
+                    startRadius: 0,
+                    endRadius: proxy.size.width * 0.32
+                )
+            }
+        }
+    }
+}
+
+struct PhoneRecordsBackground: View {
+    var body: some View {
+        LinearGradient(
+            stops: [
+                .init(color: Color(red: 243 / 255, green: 250 / 255, blue: 248 / 255), location: 0),
+                .init(color: Color(red: 250 / 255, green: 252 / 255, blue: 252 / 255), location: 0.58),
+                .init(color: Color(red: 247 / 255, green: 249 / 255, blue: 251 / 255), location: 1),
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+    }
+}
+
+struct PhoneWorkoutBackground: View {
+    var body: some View {
+        LinearGradient(
+            colors: [
+                Color(red: 247 / 255, green: 251 / 255, blue: 249 / 255),
+                Color(red: 250 / 255, green: 252 / 255, blue: 253 / 255),
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+    }
+}

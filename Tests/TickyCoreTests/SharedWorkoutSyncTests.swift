@@ -111,7 +111,7 @@ final class SharedWorkoutSyncTests: XCTestCase {
         XCTAssertEqual(phone.state?.session.id, watch.state?.session.id)
     }
 
-    func testiPhone新开始会替换旧Watch运动而非接管() throws {
+    func testiPhone新开始会加入旧Watch运动而非接管() throws {
         let phoneTransport = InMemoryWorkoutTransport()
         let watchTransport = InMemoryWorkoutTransport()
         let clock = MutableWorkoutSyncClock(date: date(200))
@@ -147,15 +147,151 @@ final class SharedWorkoutSyncTests: XCTestCase {
         let outcome = phone.beginIPhoneWorkout(
             using: makeFixedSnapshot(bpm: 200, at: clock.now().timeIntervalSince1970)
         )
+
+        XCTAssertEqual(outcome, .adoptedWatchWorkout)
+        let adopted = try XCTUnwrap(phone.state)
+        XCTAssertEqual(adopted.session.id, watchSessionID)
+        XCTAssertEqual(adopted.phase, .playing)
+        XCTAssertEqual(adopted.executionSnapshot.initialBPM, BPM(175))
+        XCTAssertEqual(adopted.startsAt, date(203))
+        XCTAssertEqual(phone.currentElapsed(at: clock.now()), 20)
+        XCTAssertFalse(adopted.shouldWriteHealthKit(on: iPhoneIdentity))
+        XCTAssertTrue(adopted.shouldWriteHealthKit(on: watchIdentity))
+        XCTAssertEqual(phoneEvents, [.adoptedWatchWorkout])
+    }
+
+    func testiPhone开始前查询Watch状态并加入正在进行的运动() async throws {
+        let clock = MutableWorkoutSyncClock(date: date(500))
+        let watch = SharedWorkoutSyncCore(
+            localDevice: watchIdentity,
+            transport: InMemoryWorkoutTransport(),
+            clock: clock
+        )
+        XCTAssertEqual(
+            watch.beginWatchWorkout(using: makeFixedSnapshot(bpm: 175, at: 500)),
+            .started
+        )
+        clock.advance(by: 3)
+        XCTAssertTrue(watch.confirmCountdown())
+        clock.advance(by: 20)
+
+        let phoneTransport = InMemoryWorkoutTransport()
+        phoneTransport.latestStateForRequest = watch.state
+        let phone = SharedWorkoutSyncCore(
+            localDevice: iPhoneIdentity,
+            transport: phoneTransport,
+            clock: clock
+        )
+
+        let outcome = await phone.beginIPhoneWorkoutAfterCheckingRemote(
+            using: makeFixedSnapshot(bpm: 200, at: 523)
+        )
+
+        XCTAssertEqual(phoneTransport.requestCount, 1)
+        XCTAssertEqual(outcome, .adoptedWatchWorkout)
+        XCTAssertEqual(phone.state?.session.id, watch.state?.session.id)
+        XCTAssertEqual(phone.currentElapsed(at: clock.now()), 20)
+    }
+
+    func testiPhone查询不到Watch时按原逻辑本地开始() async throws {
+        let clock = MutableWorkoutSyncClock(date: date(550))
+        let transport = InMemoryWorkoutTransport()
+        let phone = SharedWorkoutSyncCore(
+            localDevice: iPhoneIdentity,
+            transport: transport,
+            clock: clock
+        )
+
+        let outcome = await phone.beginIPhoneWorkoutAfterCheckingRemote(
+            using: makeFixedSnapshot(bpm: 180, at: 550)
+        )
+
+        XCTAssertEqual(transport.requestCount, 1)
         XCTAssertEqual(outcome, .started)
-        let started = try XCTUnwrap(phone.state)
-        XCTAssertNotEqual(started.session.id, watchSessionID)
-        XCTAssertEqual(started.phase, .countdown)
-        XCTAssertEqual(started.executionSnapshot.initialBPM, BPM(200))
-        XCTAssertNil(started.startsAt)
-        XCTAssertTrue(started.shouldWriteHealthKit(on: iPhoneIdentity))
-        XCTAssertFalse(started.shouldWriteHealthKit(on: watchIdentity))
-        XCTAssertEqual(phoneEvents, [.countdown(deadline: date(226))])
+        XCTAssertEqual(phone.state?.phase, .countdown)
+        XCTAssertEqual(phone.state?.session.originatingDevice, iPhoneIdentity)
+        XCTAssertEqual(phone.state?.countdownDeadline, date(553))
+    }
+
+    func test双端同时倒计时以先创建的会话为准() throws {
+        let clock = MutableWorkoutSyncClock(date: date(600))
+        let phoneTransport = InMemoryWorkoutTransport()
+        let watchTransport = InMemoryWorkoutTransport()
+        let phone = SharedWorkoutSyncCore(
+            localDevice: iPhoneIdentity,
+            transport: phoneTransport,
+            clock: clock
+        )
+        let watch = SharedWorkoutSyncCore(
+            localDevice: watchIdentity,
+            transport: watchTransport,
+            clock: clock
+        )
+
+        XCTAssertEqual(
+            watch.beginWatchWorkout(using: makeFixedSnapshot(bpm: 175, at: 600)),
+            .started
+        )
+        clock.advance(by: 1)
+        XCTAssertEqual(
+            phone.beginIPhoneWorkout(using: makeFixedSnapshot(bpm: 180, at: 601)),
+            .started
+        )
+        let phoneInitial = try XCTUnwrap(phone.state)
+        let watchInitial = try XCTUnwrap(watch.state)
+
+        phone.receiveRemoteState(watchInitial)
+        watch.receiveRemoteState(phoneInitial)
+
+        XCTAssertEqual(phone.state?.session.id, watchInitial.session.id)
+        XCTAssertEqual(watch.state?.session.id, watchInitial.session.id)
+        XCTAssertEqual(phone.state?.phase, .countdown)
+        XCTAssertEqual(phone.state?.countdownDeadline, watchInitial.countdownDeadline)
+    }
+
+    func test本地有运动会话时另一场结束只同步记录且不打断当前运动() throws {
+        let clock = MutableWorkoutSyncClock(date: date(650))
+        let phone = SharedWorkoutSyncCore(
+            localDevice: iPhoneIdentity,
+            transport: InMemoryWorkoutTransport(),
+            clock: clock
+        )
+        let watch = SharedWorkoutSyncCore(
+            localDevice: watchIdentity,
+            transport: InMemoryWorkoutTransport(),
+            clock: clock
+        )
+        var phoneRecords: [WorkoutRecord] = []
+        phone.onEvent = { event in
+            if case .ended(let record) = event { phoneRecords.append(record) }
+        }
+
+        XCTAssertEqual(
+            phone.beginIPhoneWorkout(using: makeFixedSnapshot(bpm: 180, at: 650)),
+            .started
+        )
+        clock.advance(by: 3)
+        XCTAssertTrue(phone.confirmCountdown())
+        let phoneSessionID = try XCTUnwrap(phone.state?.session.id)
+
+        XCTAssertEqual(
+            watch.beginWatchWorkout(using: makeFixedSnapshot(bpm: 170, at: 653)),
+            .started
+        )
+        clock.advance(by: 3)
+        XCTAssertTrue(watch.confirmCountdown())
+        clock.advance(by: 10)
+        watch.pause()
+        watch.requestEnd()
+        XCTAssertTrue(watch.confirmEnd())
+        let ended = try XCTUnwrap(watch.state)
+
+        phone.receiveRemoteState(ended)
+        phone.receiveRemoteState(ended)
+
+        XCTAssertEqual(phone.state?.session.id, phoneSessionID)
+        XCTAssertEqual(phone.state?.phase, .playing)
+        XCTAssertEqual(phoneRecords.map(\.id), [ended.session.recordID])
     }
 
     func test同一运动只产生一条WorkoutRecord且Watch记录同步到iPhone() throws {
@@ -254,12 +390,47 @@ final class SharedWorkoutSyncTests: XCTestCase {
             phone.beginIPhoneWorkout(
                 using: makeFixedSnapshot(bpm: 190, at: 420)
             ),
+            .adoptedWatchWorkout
+        )
+        let adopted = try XCTUnwrap(phone.state)
+        XCTAssertEqual(adopted.session.id, watchDriven.session.id)
+        XCTAssertFalse(adopted.shouldWriteHealthKit(on: iPhoneIdentity))
+        XCTAssertTrue(adopted.shouldWriteHealthKit(on: watchIdentity))
+    }
+
+    func test结束状态待确认队列按记录去重并持久化() throws {
+        let clock = MutableWorkoutSyncClock(date: date(700))
+        let core = SharedWorkoutSyncCore(
+            localDevice: watchIdentity,
+            transport: InMemoryWorkoutTransport(),
+            clock: clock
+        )
+        XCTAssertEqual(
+            core.beginWatchWorkout(using: makeFixedSnapshot(bpm: 180, at: 700)),
             .started
         )
-        let started = try XCTUnwrap(phone.state)
-        XCTAssertNotEqual(started.session.id, watchDriven.session.id)
-        XCTAssertTrue(started.shouldWriteHealthKit(on: iPhoneIdentity))
-        XCTAssertFalse(started.shouldWriteHealthKit(on: watchIdentity))
+        clock.advance(by: 3)
+        XCTAssertTrue(core.confirmCountdown())
+        clock.advance(by: 8)
+        core.pause()
+        core.requestEnd()
+        XCTAssertTrue(core.confirmEnd())
+        var ended = try XCTUnwrap(core.state)
+        ended.revision += 1
+
+        let suiteName = "SharedWorkoutEndedOutboxTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let outbox = SharedWorkoutEndedOutbox(defaults: defaults, key: "outbox")
+        outbox.store(try XCTUnwrap(core.state))
+        outbox.store(ended)
+
+        let reloaded = SharedWorkoutEndedOutbox(defaults: defaults, key: "outbox")
+        XCTAssertEqual(reloaded.all().count, 1)
+        XCTAssertEqual(reloaded.all().first?.revision, ended.revision)
+
+        reloaded.remove(recordID: ended.session.recordID)
+        XCTAssertTrue(reloaded.all().isEmpty)
     }
 
     private var iPhoneIdentity: SharedWorkoutDeviceIdentity {
@@ -298,6 +469,8 @@ private final class InMemoryWorkoutTransport: SharedWorkoutSyncTransport {
     weak var peer: InMemoryWorkoutTransport?
     weak var receiver: SharedWorkoutSyncCore?
     var isAvailable = true
+    var latestStateForRequest: SharedWorkoutExecutionState?
+    private(set) var requestCount = 0
     private(set) var sentStates: [SharedWorkoutExecutionState] = []
 
     var isCounterpartAvailable: Bool { peer != nil }
@@ -306,6 +479,11 @@ private final class InMemoryWorkoutTransport: SharedWorkoutSyncTransport {
         guard isAvailable else { throw TransportError.unavailable }
         sentStates.append(state)
         peer?.receiver?.receiveRemoteState(state)
+    }
+
+    func requestLatestState() async -> SharedWorkoutExecutionState? {
+        requestCount += 1
+        return latestStateForRequest
     }
 }
 

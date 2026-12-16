@@ -1,6 +1,19 @@
 import Foundation
 import Observation
 
+// SHARED WORKOUT STATE CONTRACT — DO NOT CHANGE CASUALLY
+//
+// This file is the single source of truth for cross-device workout state.
+// Existing collaboration semantics are part of the product contract:
+// - an active workout is joined, never replaced by a fresh countdown;
+// - simultaneous countdowns converge on the session created first;
+// - either device may pause/resume/request end, but only the requester may confirm end;
+// - audio and HealthKit ownership stay with the originating device;
+// - ended states must remain deliverable even when one device is temporarily unreachable.
+//
+// Any change to these rules must first be confirmed explicitly with the product owner.
+// See docs/specs/v3/02-shared-workout-state-contract.md before modifying this machine.
+
 public enum SharedWorkoutDeviceRole: String, Codable, Equatable, Sendable {
     case iPhone
     case watch
@@ -174,10 +187,12 @@ public enum SharedWorkoutSyncEvent: Equatable, Sendable {
 @MainActor
 public protocol SharedWorkoutSyncTransport: AnyObject {
     func send(_ state: SharedWorkoutExecutionState) throws
+    func requestLatestState() async -> SharedWorkoutExecutionState?
     var isCounterpartAvailable: Bool { get }
 }
 
 public extension SharedWorkoutSyncTransport {
+    func requestLatestState() async -> SharedWorkoutExecutionState? { nil }
     var isCounterpartAvailable: Bool { false }
 }
 
@@ -238,12 +253,17 @@ public final class SharedWorkoutSyncCore {
 
     public private(set) var state: SharedWorkoutExecutionState?
     public private(set) var latestRemoteState: SharedWorkoutExecutionState?
+    public private(set) var latestEndedState: SharedWorkoutExecutionState?
     public private(set) var isTransportAvailable = true
     public var isCounterpartAvailable: Bool { transport.isCounterpartAvailable }
     public var onEvent: ((SharedWorkoutSyncEvent) -> Void)?
 
     public func currentElapsed(at date: Date? = nil) -> TimeInterval? {
         state?.elapsed(at: date ?? clock.now())
+    }
+
+    public var stateForSyncRequest: SharedWorkoutExecutionState? {
+        state ?? latestRemoteState ?? latestEndedState
     }
 
     private let localDevice: SharedWorkoutDeviceIdentity
@@ -266,7 +286,18 @@ public final class SharedWorkoutSyncCore {
         using snapshot: WorkoutExecutionSnapshot
     ) -> SharedWorkoutBeginOutcome {
         guard localDevice.role == .iPhone else { return .alreadyActive }
-        return begin(using: snapshot)
+        return begin(using: snapshot, adoptingWatchWorkout: true)
+    }
+
+    /// Queries Watch before deciding whether an iPhone start joins an existing
+    /// workout or creates a new one. The transport limits the wait to one second.
+    @discardableResult
+    public func beginIPhoneWorkoutAfterCheckingRemote(
+        using snapshot: WorkoutExecutionSnapshot
+    ) async -> SharedWorkoutBeginOutcome {
+        guard localDevice.role == .iPhone else { return .alreadyActive }
+        await requestLatestState()
+        return begin(using: snapshot, adoptingWatchWorkout: true)
     }
 
     @discardableResult
@@ -274,7 +305,14 @@ public final class SharedWorkoutSyncCore {
         using snapshot: WorkoutExecutionSnapshot
     ) -> SharedWorkoutBeginOutcome {
         guard localDevice.role == .watch else { return .alreadyActive }
-        return begin(using: snapshot)
+        return begin(using: snapshot, adoptingWatchWorkout: false)
+    }
+
+    /// Pulls the counterpart's latest state before a start decision. The platform
+    /// transport bounds this wait so an unreachable device never blocks local start.
+    public func requestLatestState() async {
+        guard let remote = await transport.requestLatestState() else { return }
+        receiveRemoteState(remote)
     }
 
     @discardableResult
@@ -407,6 +445,7 @@ public final class SharedWorkoutSyncCore {
         current.playingStartedAt = nil
         stamp(&current, at: now)
         let record = makeRecord(for: current, endedAt: now)
+        latestEndedState = current
         commit(current, event: .ended(record))
         return true
     }
@@ -416,10 +455,10 @@ public final class SharedWorkoutSyncCore {
         state = nil
     }
 
-    /// Clears any local or cached counterpart workout before a fresh start.
+    /// Clears only the local execution state. A counterpart workout cached for
+    /// adoption must survive so that a second start cannot replace it.
     public func discardActiveWorkout() {
         state = nil
-        latestRemoteState = nil
     }
 
     /// Clears an abandoned local session before a fresh start or retry.
@@ -429,7 +468,6 @@ public final class SharedWorkoutSyncCore {
             return
         }
         self.state = nil
-        latestRemoteState = nil
     }
 
     public func receiveRemoteState(_ remote: SharedWorkoutExecutionState) {
@@ -440,9 +478,14 @@ public final class SharedWorkoutSyncCore {
         }
 
         if let current = state {
-            guard remote.session.originatingDevice.role == .iPhone,
-                  localDevice.role == .watch,
-                  remote.updatedAt > current.updatedAt else {
+            if remote.phase == .ended {
+                latestRemoteState = remote
+                emitEndedRecordIfNeeded(for: remote)
+                return
+            }
+
+            guard remote.phase.isActive,
+                  remoteWinsConflict(remote, over: current) else {
                 return
             }
             state = remote
@@ -472,9 +515,20 @@ public final class SharedWorkoutSyncCore {
     }
 
     private func begin(
-        using snapshot: WorkoutExecutionSnapshot
+        using snapshot: WorkoutExecutionSnapshot,
+        adoptingWatchWorkout: Bool
     ) -> SharedWorkoutBeginOutcome {
         guard state == nil else { return .alreadyActive }
+
+        if adoptingWatchWorkout,
+           let remote = latestRemoteState,
+           remote.session.originatingDevice.role == .watch,
+           remote.phase.isActive {
+            latestRemoteState = nil
+            state = remote
+            onEvent?(.adoptedWatchWorkout)
+            return .adoptedWatchWorkout
+        }
 
         guard Self.isValidSnapshot(snapshot) else { return .invalidSnapshot }
 
@@ -547,7 +601,19 @@ public final class SharedWorkoutSyncCore {
     private func emitEndedRecordIfNeeded(for state: SharedWorkoutExecutionState) {
         guard emittedRecordIDs.insert(state.session.recordID).inserted else { return }
         let endedAt = state.endedAt ?? state.updatedAt
+        latestEndedState = state
         onEvent?(.ended(makeRecord(for: state, endedAt: endedAt)))
+    }
+
+    private func remoteWinsConflict(
+        _ remote: SharedWorkoutExecutionState,
+        over local: SharedWorkoutExecutionState
+    ) -> Bool {
+        guard local.phase == .countdown else { return false }
+        if remote.countdownStartedAt != local.countdownStartedAt {
+            return remote.countdownStartedAt < local.countdownStartedAt
+        }
+        return remote.session.id.uuidString < local.session.id.uuidString
     }
 
     private func normalizeStage(

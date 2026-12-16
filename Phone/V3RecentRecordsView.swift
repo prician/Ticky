@@ -3,8 +3,67 @@ import SwiftUI
 import TickyCore
 import TickyLocalization
 
+func phoneWeeklyComparisonText(
+    for summary: WorkoutWeekSummary,
+    now: Date = Date(),
+    calendar: Calendar = .current
+) -> String {
+    if calendar.component(.weekday, from: now) == 2 {
+        return phoneFormat("phone.records.week.monday", summary.workoutCount)
+    }
+
+    let todayCount = summary.workoutCount(on: now, calendar: calendar)
+    let yesterday = calendar.date(byAdding: .day, value: -1, to: now) ?? now
+    let yesterdayCount = summary.workoutCount(on: yesterday, calendar: calendar)
+
+    if todayCount == yesterdayCount {
+        return phoneLocalized("phone.records.week.same")
+    }
+    if todayCount > yesterdayCount {
+        return phoneFormat("phone.records.week.more", todayCount - yesterdayCount)
+    }
+    return phoneFormat("phone.records.week.less", yesterdayCount - todayCount)
+}
+
+func phoneWeeklyBarHeight(for workoutCount: Int) -> CGFloat {
+    guard workoutCount > 0 else { return 5 }
+    return min(24, 8 + CGFloat(workoutCount) * 4)
+}
+
+func phoneWeeklyBarColor(
+    for date: Date,
+    workoutCount: Int,
+    calendar: Calendar = .current
+) -> Color {
+    guard workoutCount > 0 else { return Theme.phoneText.opacity(0.13) }
+    if calendar.isDateInToday(date) { return Theme.accent }
+    let palette = [Theme.phoneCoral, Theme.phoneSky, Theme.phoneLavender]
+    let index = calendar.component(.weekday, from: date) - 1
+    return palette[index % palette.count]
+}
+
+func phoneWeekdayLabel(for date: Date) -> String {
+    switch Calendar.current.component(.weekday, from: date) {
+    case 1:
+        phoneLocalized("phone.weekday.sun")
+    case 2:
+        phoneLocalized("phone.weekday.mon")
+    case 3:
+        phoneLocalized("phone.weekday.tue")
+    case 4:
+        phoneLocalized("phone.weekday.wed")
+    case 5:
+        phoneLocalized("phone.weekday.thu")
+    case 6:
+        phoneLocalized("phone.weekday.fri")
+    default:
+        phoneLocalized("phone.weekday.sat")
+    }
+}
+
 struct V3RecentRecordsView: View {
     let records: [WorkoutRecord]
+    let weeklySummary: WorkoutWeekSummary
     let restore: (WorkoutRecord) -> WorkoutConfigurationRestoreOutcome
     let openHealth: (() -> Void)?
 
@@ -15,62 +74,73 @@ struct V3RecentRecordsView: View {
 
     init(
         records: [WorkoutRecord],
+        weeklySummary: WorkoutWeekSummary,
         restore: @escaping (WorkoutRecord) -> WorkoutConfigurationRestoreOutcome,
         openHealth: (() -> Void)? = nil
     ) {
         self.records = records
+        self.weeklySummary = weeklySummary
         self.restore = restore
         self.openHealth = openHealth
     }
 
     private var visibleRecords: [WorkoutRecord] {
-        WorkoutRecordRetention.keepingLatest(records)
+        WorkoutRecordRetention.keepingLatest(
+            records,
+            currentWeekWorkoutCount: weeklySummary.workoutCount
+        )
     }
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                header
+            ZStack(alignment: .bottom) {
+                PhoneRecordsBackground().ignoresSafeArea()
 
-                ZStack(alignment: .bottom) {
-                    Theme.phoneBackground.ignoresSafeArea()
+                VStack(spacing: 0) {
+                    header
 
-                    if visibleRecords.isEmpty {
-                        Text(phoneLocalized("phone.records.empty"))
-                            .font(.system(size: 15, weight: .medium, design: .rounded))
-                            .foregroundStyle(Theme.phoneText.opacity(0.55))
-                            .accessibilityIdentifier("emptyRecords")
-                    } else {
-                        ScrollView {
-                            LazyVStack(spacing: 11) {
-                                weekSummary
+                    ZStack(alignment: .bottom) {
+                        if visibleRecords.isEmpty {
+                            Text(phoneLocalized("phone.records.empty"))
+                                .font(.system(size: 15, weight: .medium, design: .rounded))
+                                .foregroundStyle(Theme.phoneText.opacity(0.55))
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .accessibilityIdentifier("emptyRecords")
+                        } else {
+                            ScrollView {
+                                LazyVStack(spacing: 11) {
+                                    weekSummary
 
-                                ForEach(visibleRecords) { record in
-                                    card(for: record)
+                                    ForEach(visibleRecords) { record in
+                                        card(for: record)
+                                    }
+
+                                    if visibleRecords.count >= WorkoutRecordRetention.limit(
+                                        currentWeekWorkoutCount: weeklySummary.workoutCount
+                                    ) {
+                                        healthPrompt
+                                    }
                                 }
-
-                                if visibleRecords.count >= WorkoutRecord.maximumRecentCount {
-                                    healthPrompt
-                                }
+                                .padding(.horizontal, 20)
+                                .padding(.top, 8)
+                                .padding(.bottom, restoreMessage == nil ? 12 : 68)
                             }
-                            .padding(.horizontal, 20)
-                            .padding(.top, 8)
-                            .padding(.bottom, restoreMessage == nil ? 12 : 68)
+                            .scrollIndicators(.hidden)
                         }
-                        .scrollIndicators(.hidden)
-                    }
 
-                    if let restoreMessage {
-                        Text(restoreMessage)
-                            .font(.system(size: 14, weight: .semibold, design: .rounded))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 18)
-                            .padding(.vertical, 11)
-                            .background(Theme.secondaryButton, in: Capsule())
-                            .padding(.bottom, 18)
-                            .accessibilityIdentifier("recordRestoreBlockedMessage")
+                        if let restoreMessage {
+                            Text(restoreMessage)
+                                .font(.system(size: 14, weight: .semibold, design: .rounded))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 18)
+                                .padding(.vertical, 11)
+                                .background(Theme.secondaryButton, in: Capsule())
+                                .padding(.bottom, 18)
+                                .accessibilityIdentifier("recordRestoreBlockedMessage")
+                        }
                     }
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
             .toolbar(.hidden, for: .navigationBar)
         }
@@ -109,8 +179,8 @@ struct V3RecentRecordsView: View {
                 Text(
                     phoneFormat(
                         "phone.records.week.summary",
-                        summary.currentCount,
-                        formattedDuration(summary.currentDuration)
+                        summary.workoutCount,
+                        formattedDuration(summary.durationSeconds)
                     )
                 )
                 .font(.system(size: 14, weight: .bold, design: .rounded))
@@ -118,7 +188,7 @@ struct V3RecentRecordsView: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.72)
 
-                Text(comparisonText(current: summary.currentCount, previous: summary.previousCount))
+                Text(phoneWeeklyComparisonText(for: summary))
                     .font(.system(size: 10, weight: .medium, design: .rounded))
                     .foregroundStyle(Theme.phoneSecondaryText)
                     .lineLimit(1)
@@ -127,7 +197,7 @@ struct V3RecentRecordsView: View {
             Spacer(minLength: 2)
 
             HStack(alignment: .bottom, spacing: 6) {
-                ForEach(summary.days) { day in
+                ForEach(summary.days, id: \.date) { day in
                     weekBar(day)
                 }
             }
@@ -141,21 +211,18 @@ struct V3RecentRecordsView: View {
         }
     }
 
-    private func weekBar(_ day: WeekDaySummary) -> some View {
+    private func weekBar(_ day: WorkoutDaySummary) -> some View {
         let isToday = calendar.isDateInToday(day.date)
-        let index = calendar.component(.weekday, from: day.date) - 1
-        let height = day.duration > 0
-            ? 7 + 15 * CGFloat(day.duration / max(day.maxDuration, 1))
-            : 5
+        let height = phoneWeeklyBarHeight(for: day.workoutCount)
 
         return VStack(spacing: 4) {
             Spacer(minLength: 0)
 
             Capsule()
-                .fill(isToday ? Theme.accent : weekdayBarTint(index))
+                .fill(phoneWeeklyBarColor(for: day.date, workoutCount: day.workoutCount))
                 .frame(width: 7, height: height)
 
-            Text(weekdayLabel(for: day.date))
+            Text(phoneWeekdayLabel(for: day.date))
                 .font(.system(size: 7, weight: .bold, design: .rounded))
                 .foregroundStyle(isToday ? Theme.phoneMintInk : Theme.phoneSecondaryText.opacity(0.72))
                 .lineLimit(1)
@@ -270,33 +337,21 @@ struct V3RecentRecordsView: View {
     }
 
     private func recordArtwork(for record: WorkoutRecord) -> some View {
-        let tint = recordTint(record)
         let tile = recordTileTint(record)
 
         return ZStack {
             RoundedRectangle(cornerRadius: 13, style: .continuous)
                 .fill(tile)
 
-            Circle()
-                .fill(Theme.phoneSky.opacity(0.38))
-                .frame(width: 19, height: 19)
-                .offset(x: 9, y: -9)
-
-            Image(systemName: recordSymbol(record))
-                .font(.system(size: 20, weight: .semibold))
-                .symbolRenderingMode(.hierarchical)
-                .foregroundStyle(tint)
-                .offset(x: -1, y: 2)
-
-            Image(systemName: recordOverlaySymbol(record))
-                .font(.system(size: 7, weight: .bold))
-                .foregroundStyle(recordOverlayTint(record))
-                .frame(width: 15, height: 15)
-                .background(tile, in: Circle())
-                .offset(x: -12, y: 11)
+            RecordArtworkMark(kind: record.kind)
+                .frame(width: 25, height: 25)
         }
         .frame(width: 38, height: 38)
-        .rotationEffect(.degrees(record.kind == .runningPreset ? 1.5 : -1.5))
+        .overlay {
+            RoundedRectangle(cornerRadius: 13, style: .continuous)
+                .stroke(Theme.phoneText.opacity(0.05), lineWidth: 1)
+        }
+        .rotationEffect(.degrees(recordArtworkRotation(record.kind)))
         .shadow(color: Theme.phoneText.opacity(0.045), radius: 4, y: 2)
         .accessibilityHidden(true)
     }
@@ -346,14 +401,14 @@ struct V3RecentRecordsView: View {
         }
     }
 
-    private func recordTint(_ record: WorkoutRecord) -> Color {
-        switch record.kind {
+    private func recordArtworkRotation(_ kind: WorkoutRecordKind) -> Double {
+        switch kind {
         case .fixedCadence:
-            Theme.phoneCoralInk
+            -1.5
         case .stageTraining:
-            Theme.phoneLavenderInk
+            -1.2
         case .runningPreset:
-            Theme.phoneSkyInk
+            1.1
         }
     }
 
@@ -365,39 +420,6 @@ struct V3RecentRecordsView: View {
             Theme.phoneLavender.opacity(0.2)
         case .runningPreset:
             Theme.phoneSky.opacity(0.19)
-        }
-    }
-
-    private func recordSymbol(_ record: WorkoutRecord) -> String {
-        switch record.kind {
-        case .fixedCadence:
-            "metronome"
-        case .stageTraining:
-            "figure.run"
-        case .runningPreset:
-            "figure.walk"
-        }
-    }
-
-    private func recordOverlaySymbol(_ record: WorkoutRecord) -> String {
-        switch record.kind {
-        case .fixedCadence:
-            "waveform"
-        case .stageTraining:
-            "circle.fill"
-        case .runningPreset:
-            "sun.max.fill"
-        }
-    }
-
-    private func recordOverlayTint(_ record: WorkoutRecord) -> Color {
-        switch record.kind {
-        case .fixedCadence:
-            Theme.phoneSkyInk
-        case .stageTraining:
-            Theme.accent
-        case .runningPreset:
-            Theme.workoutTime
         }
     }
 
@@ -454,93 +476,6 @@ struct V3RecentRecordsView: View {
         openURL(healthURL)
     }
 
-    private var weeklySummary: WeeklySummary {
-        let now = Date()
-        guard let currentWeek = calendar.dateInterval(of: .weekOfYear, for: now) else {
-            return WeeklySummary(currentDuration: 0, currentCount: 0, previousCount: 0, days: [])
-        }
-
-        let previousWeekStart = calendar.date(
-            byAdding: .weekOfYear,
-            value: -1,
-            to: currentWeek.start
-        ) ?? currentWeek.start
-
-        let currentRecords = visibleRecords.filter { currentWeek.contains($0.date) }
-        let previousRecords = visibleRecords.filter {
-            $0.date >= previousWeekStart && $0.date < currentWeek.start
-        }
-        let currentDuration = currentRecords.reduce(0) { $0 + $1.durationSeconds }
-        let dailyDurations = (0..<7).map { offset -> (Date, TimeInterval) in
-            guard let date = calendar.date(byAdding: .day, value: offset, to: currentWeek.start) else {
-                return (currentWeek.start, 0)
-            }
-            let duration = currentRecords
-                .filter { calendar.isDate($0.date, inSameDayAs: date) }
-                .reduce(0) { $0 + $1.durationSeconds }
-            return (date, duration)
-        }
-        let maxDuration = dailyDurations.map(\.1).max() ?? 0
-
-        return WeeklySummary(
-            currentDuration: currentDuration,
-            currentCount: currentRecords.count,
-            previousCount: previousRecords.count,
-            days: dailyDurations.map {
-                WeekDaySummary(
-                    date: calendar.startOfDay(for: $0.0),
-                    duration: $0.1,
-                    maxDuration: maxDuration
-                )
-            }
-        )
-    }
-
-    private func comparisonText(current: Int, previous: Int) -> String {
-        if current == 0 && previous == 0 {
-            return phoneLocalized("phone.records.week.empty")
-        }
-        if current == previous {
-            return phoneLocalized("phone.records.week.same")
-        }
-        if current > previous {
-            return phoneFormat("phone.records.week.more", current - previous)
-        }
-        return phoneFormat("phone.records.week.less", previous - current)
-    }
-
-    private func weekdayBarTint(_ index: Int) -> Color {
-        switch index % 4 {
-        case 0:
-            Theme.phoneSky.opacity(0.62)
-        case 1:
-            Theme.phoneCoral.opacity(0.58)
-        case 2:
-            Theme.phoneLavender.opacity(0.66)
-        default:
-            Theme.phoneBorder
-        }
-    }
-
-    private func weekdayLabel(for date: Date) -> String {
-        switch calendar.component(.weekday, from: date) {
-        case 1:
-            phoneLocalized("phone.weekday.sun")
-        case 2:
-            phoneLocalized("phone.weekday.mon")
-        case 3:
-            phoneLocalized("phone.weekday.tue")
-        case 4:
-            phoneLocalized("phone.weekday.wed")
-        case 5:
-            phoneLocalized("phone.weekday.thu")
-        case 6:
-            phoneLocalized("phone.weekday.fri")
-        default:
-            phoneLocalized("phone.weekday.sat")
-        }
-    }
-
     private func formattedDuration(_ duration: TimeInterval) -> String {
         let totalSeconds = max(0, Int(duration.rounded(.down)))
         if totalSeconds >= 3_600 {
@@ -576,17 +511,151 @@ struct V3RecentRecordsView: View {
     }
 }
 
-private struct WeeklySummary {
-    let currentDuration: TimeInterval
-    let currentCount: Int
-    let previousCount: Int
-    let days: [WeekDaySummary]
-}
+private struct RecordArtworkMark: View {
+    let kind: WorkoutRecordKind
 
-private struct WeekDaySummary: Identifiable {
-    let date: Date
-    let duration: TimeInterval
-    let maxDuration: TimeInterval
+    var body: some View {
+        Canvas { context, size in
+            let scale = min(size.width, size.height) / 32
+            context.scaleBy(x: scale, y: scale)
 
-    var id: Date { date }
+            switch kind {
+            case .fixedCadence:
+                drawCadence(in: &context)
+            case .stageTraining:
+                drawStages(in: &context)
+            case .runningPreset:
+                drawPreset(in: &context)
+            }
+        }
+    }
+
+    private func drawCadence(in context: inout GraphicsContext) {
+        let coral = Color(red: 255 / 255, green: 136 / 255, blue: 120 / 255)
+        let coralLight = Color(red: 255 / 255, green: 184 / 255, blue: 168 / 255)
+
+        context.fill(
+            Path(ellipseIn: CGRect(x: 17, y: 2.5, width: 8, height: 8)),
+            with: .color(coralLight)
+        )
+
+        var body = Path()
+        body.move(to: CGPoint(x: 18.5, y: 11.5))
+        body.addLine(to: CGPoint(x: 14.3, y: 17.4))
+        body.addLine(to: CGPoint(x: 8.5, y: 18.5))
+        context.stroke(
+            body,
+            with: .color(coral),
+            style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round)
+        )
+
+        var lowerLimb = Path()
+        lowerLimb.move(to: CGPoint(x: 14.8, y: 17.3))
+        lowerLimb.addLine(to: CGPoint(x: 19.2, y: 20.5))
+        lowerLimb.addLine(to: CGPoint(x: 22, y: 25.8))
+        context.stroke(
+            lowerLimb,
+            with: .color(Theme.accent),
+            style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round)
+        )
+
+        var upperLimb = Path()
+        upperLimb.move(to: CGPoint(x: 11.8, y: 14.4))
+        upperLimb.addLine(to: CGPoint(x: 16.6, y: 15.7))
+        upperLimb.addLine(to: CGPoint(x: 20.8, y: 11.9))
+        context.stroke(
+            upperLimb,
+            with: .color(Theme.phoneSky),
+            style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round)
+        )
+    }
+
+    private func drawPreset(in context: inout GraphicsContext) {
+        var cloud = Path()
+        cloud.move(to: CGPoint(x: 13, y: 25))
+        cloud.addCurve(
+            to: CGPoint(x: 6.7, y: 19.2),
+            control1: CGPoint(x: 9.2, y: 25),
+            control2: CGPoint(x: 6.7, y: 22.5)
+        )
+        cloud.addCurve(
+            to: CGPoint(x: 13, y: 12.9),
+            control1: CGPoint(x: 6.7, y: 15.7),
+            control2: CGPoint(x: 9.5, y: 12.9)
+        )
+        cloud.addCurve(
+            to: CGPoint(x: 18.9, y: 17.2),
+            control1: CGPoint(x: 15.9, y: 12.9),
+            control2: CGPoint(x: 18.2, y: 14.5)
+        )
+        cloud.addCurve(
+            to: CGPoint(x: 20, y: 17.1),
+            control1: CGPoint(x: 19.3, y: 17.2),
+            control2: CGPoint(x: 19.6, y: 17.1)
+        )
+        cloud.addCurve(
+            to: CGPoint(x: 25, y: 21.7),
+            control1: CGPoint(x: 23, y: 17.1),
+            control2: CGPoint(x: 25, y: 19.1)
+        )
+        cloud.addCurve(
+            to: CGPoint(x: 20.4, y: 25),
+            control1: CGPoint(x: 25, y: 24.1),
+            control2: CGPoint(x: 23.2, y: 25)
+        )
+        cloud.closeSubpath()
+
+        context.fill(cloud, with: .color(Theme.phoneSky.opacity(0.16)))
+        context.stroke(
+            cloud,
+            with: .color(Theme.phoneSky),
+            style: StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round)
+        )
+        context.fill(
+            Path(ellipseIn: CGRect(x: 8.8, y: 15.8, width: 6.4, height: 6.4)),
+            with: .color(Theme.workoutTime)
+        )
+
+        var rays = Path()
+        rays.move(to: CGPoint(x: 5, y: 8))
+        rays.addLine(to: CGPoint(x: 7, y: 9.2))
+        rays.move(to: CGPoint(x: 15, y: 5))
+        rays.addLine(to: CGPoint(x: 15, y: 7))
+        context.stroke(
+            rays,
+            with: .color(Theme.accent),
+            style: StrokeStyle(lineWidth: 1.8, lineCap: .round)
+        )
+    }
+
+    private func drawStages(in context: inout GraphicsContext) {
+        context.fill(
+            Path(ellipseIn: CGRect(x: 5, y: 5, width: 22, height: 22)),
+            with: .color(Theme.phoneLavender.opacity(0.13))
+        )
+        context.stroke(
+            Path(ellipseIn: CGRect(x: 9, y: 9, width: 14, height: 14)),
+            with: .color(Theme.phoneLavender),
+            style: StrokeStyle(lineWidth: 1.8)
+        )
+        context.fill(
+            Path(ellipseIn: CGRect(x: 12.8, y: 12.8, width: 6.4, height: 6.4)),
+            with: .color(Theme.accent)
+        )
+
+        var ticks = Path()
+        ticks.move(to: CGPoint(x: 16, y: 3))
+        ticks.addLine(to: CGPoint(x: 16, y: 7))
+        ticks.move(to: CGPoint(x: 16, y: 25))
+        ticks.addLine(to: CGPoint(x: 16, y: 29))
+        ticks.move(to: CGPoint(x: 3, y: 16))
+        ticks.addLine(to: CGPoint(x: 7, y: 16))
+        ticks.move(to: CGPoint(x: 25, y: 16))
+        ticks.addLine(to: CGPoint(x: 29, y: 16))
+        context.stroke(
+            ticks,
+            with: .color(Theme.phoneCoral),
+            style: StrokeStyle(lineWidth: 2, lineCap: .round)
+        )
+    }
 }

@@ -336,7 +336,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Single stage · %lld spm"
+            "value": "Fixed cadence · %lld spm"
           }
         },
         "zh-Hans": {
@@ -368,7 +368,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Running preset · %lld stages"
+            "value": "Running preset"
           }
         },
         "zh-Hans": {
@@ -384,7 +384,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Stage training · %lld stages"
+            "value": "Stage training"
           }
         },
         "zh-Hans": {

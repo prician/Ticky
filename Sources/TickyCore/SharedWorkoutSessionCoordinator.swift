@@ -42,7 +42,22 @@ public final class SharedWorkoutSessionCoordinator {
     public func beginIPhoneWorkout(
         using snapshot: WorkoutExecutionSnapshot
     ) -> SharedWorkoutBeginOutcome {
-        discardActiveWorkoutIfNeeded()
+        discardStaleLocalWorkoutIfNeeded()
+        let outcome = begin(core.beginIPhoneWorkout(using: snapshot))
+        if outcome == .started {
+            onWatchLaunchRequested?()
+        }
+        return outcome
+    }
+
+    @discardableResult
+    public func beginIPhoneWorkoutAfterCheckingRemote(
+        using snapshot: WorkoutExecutionSnapshot
+    ) async -> SharedWorkoutBeginOutcome {
+        if core.state == nil {
+            await core.requestLatestState()
+        }
+        discardStaleLocalWorkoutIfNeeded()
         let outcome = begin(core.beginIPhoneWorkout(using: snapshot))
         if outcome == .started {
             onWatchLaunchRequested?()
@@ -54,7 +69,7 @@ public final class SharedWorkoutSessionCoordinator {
     public func beginWatchWorkout(
         using snapshot: WorkoutExecutionSnapshot
     ) -> SharedWorkoutBeginOutcome {
-        discardActiveWorkoutIfNeeded()
+        discardStaleLocalWorkoutIfNeeded()
         return begin(core.beginWatchWorkout(using: snapshot))
     }
 
@@ -115,14 +130,18 @@ public final class SharedWorkoutSessionCoordinator {
         session.refreshExecutionProgress()
     }
 
-    private func discardActiveWorkoutIfNeeded() {
+    private func discardStaleLocalWorkoutIfNeeded() {
+        guard let state = core.state,
+              state.session.originatingDevice == localDevice else {
+            return
+        }
         if session.state != .idle {
             session.abandonWorkout()
             if activeSessionWritesHealthKit {
                 onLocalWorkoutAbandoned?()
             }
         }
-        core.discardActiveWorkout()
+        core.discardLocalWorkout()
         countdownDeadline = nil
         isEndConfirmationPresented = false
         hasCounterpartForActiveSession = false
@@ -154,6 +173,10 @@ public final class SharedWorkoutSessionCoordinator {
         case .countdown(let deadline):
             countdownDeadline = deadline
             isEndConfirmationPresented = false
+            if let state = core.state,
+               state.session.originatingDevice != localDevice {
+                hasCounterpartForActiveSession = true
+            }
 
         case .started:
             countdownDeadline = nil
@@ -177,12 +200,14 @@ public final class SharedWorkoutSessionCoordinator {
             }
 
         case .ended(let record):
-            countdownDeadline = nil
-            isEndConfirmationPresented = false
-            hasCounterpartForActiveSession = false
-            activeSessionID = nil
-            activeSessionWritesHealthKit = false
-            if let endedState = core.state ?? core.latestRemoteState {
+            guard let endedState = core.latestEndedState else { return }
+            let isCurrentSession = core.state?.session.recordID == record.id
+            if isCurrentSession {
+                countdownDeadline = nil
+                isEndConfirmationPresented = false
+                hasCounterpartForActiveSession = false
+                activeSessionID = nil
+                activeSessionWritesHealthKit = false
                 if session.state != .idle {
                     try? session.end(
                         recordID: record.id,
@@ -195,6 +220,8 @@ public final class SharedWorkoutSessionCoordinator {
                 if core.state?.phase == .ended {
                     core.acknowledgeEnded()
                 }
+            } else {
+                onRemoteRecord?(record, endedState)
             }
 
         case .adoptedWatchWorkout:
@@ -223,7 +250,7 @@ public final class SharedWorkoutSessionCoordinator {
         if session.state == .idle {
             guard session.startWorkout(
                 using: state.executionSnapshot,
-                elapsedSeconds: state.elapsedSeconds,
+                elapsedSeconds: core.currentElapsed() ?? state.elapsedSeconds,
                 isPaused: state.phase != .playing,
                 currentBPM: state.currentBPM,
                 playsAudio: state.session.originatingDevice == localDevice
