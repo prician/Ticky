@@ -225,7 +225,35 @@ struct MetronomeView: View {
                 isPresented: $showingSessionTimer
             )
         }
+        .task {
+            #if DEBUG
+            await runScreenshotSceneIfNeeded()
+            #endif
+        }
     }
+
+    #if DEBUG
+    private func runScreenshotSceneIfNeeded() async {
+        guard let scene = TickyScreenshotScene.name,
+              scene == "active" || scene == "paused",
+              session.state == .idle,
+              let bpm = BPM(180),
+              session.configureFixedCadence(bpm: bpm, singleStageTimer: .off),
+              let snapshot = session.makeExecutionSnapshot() else { return }
+
+        _ = workoutCoordinator.beginWatchWorkout(using: snapshot)
+        guard scene == "paused" else { return }
+        for _ in 0..<200 where session.state != .playing {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        guard session.state == .playing else { return }
+        workoutCoordinator.pause()
+        try? await Task.sleep(for: .milliseconds(300))
+        withAnimation(.easeOut(duration: 0.18)) {
+            workoutPage = .second
+        }
+    }
+    #endif
 
     @ViewBuilder
     private func content(adapt: AdaptiveLayout) -> some View {
@@ -420,7 +448,7 @@ struct MetronomeView: View {
                 .foregroundStyle(workoutStatusTint)
                 .frame(maxWidth: .infinity, alignment: .center)
 
-                Text(formattedDuration(session.executionDurationSeconds))
+                Text(formattedDuration(screenshotFixedElapsed ?? session.executionDurationSeconds))
                     .font(.system(size: adapt(40), weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(Theme.workoutTime)
@@ -791,6 +819,14 @@ struct MetronomeView: View {
         case .minutes(let minutes):
             WatchLocalization.sharedFormat("timer.minutes", minutes)
         }
+    }
+
+    private var screenshotFixedElapsed: TimeInterval? {
+        #if DEBUG
+        TickyScreenshotScene.fixedElapsed
+        #else
+        nil
+        #endif
     }
 
     private func formattedDuration(_ seconds: TimeInterval) -> String {

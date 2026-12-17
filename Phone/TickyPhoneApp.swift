@@ -261,8 +261,15 @@ struct TickyPhoneApp: App {
         }
         #endif
         let storage = UserDefaultsBPMStorage(defaults: defaults)
+        #if DEBUG
+        let audioPlaybackService: any AudioPlaybackService = TickyScreenshotScene.isEnabled
+            ? ScreenshotNoopAudioPlaybackService()
+            : iPhoneAudioPlaybackService()
+        #else
+        let audioPlaybackService: any AudioPlaybackService = iPhoneAudioPlaybackService()
+        #endif
         let session = MetronomeSession(
-            audioPlaybackService: iPhoneAudioPlaybackService(),
+            audioPlaybackService: audioPlaybackService,
             bpmStorage: storage
         )
         let migratedLegacyConfiguration: RestorableWorkoutConfiguration?
@@ -285,7 +292,8 @@ struct TickyPhoneApp: App {
         let localDevice = SharedWorkoutDeviceIdentity(role: .iPhone, sourceID: sourceID)
         let workoutSyncCore = SharedWorkoutSyncCore(
             localDevice: localDevice,
-            transport: workoutSyncTransport
+            transport: workoutSyncTransport,
+            endedSessionStore: UserDefaultsSharedWorkoutEndedSessionStore(defaults: defaults)
         )
         let workoutCoordinator = SharedWorkoutSessionCoordinator(
             core: workoutSyncCore,
@@ -380,6 +388,9 @@ private struct PhoneTabShell: View {
                 }
             )
         )
+        #if DEBUG
+        _selectedTab = State(initialValue: TickyScreenshotScene.name == "records" ? .records : .home)
+        #endif
     }
 
     var body: some View {
@@ -547,7 +558,34 @@ private struct PhoneHomeView: View {
             guard oldState != .idle, newState == .idle, showingWorkoutFlow else { return }
             finishWorkout()
         }
+        .task {
+            #if DEBUG
+            await runScreenshotSceneIfNeeded()
+            #endif
+        }
     }
+
+    #if DEBUG
+    private func runScreenshotSceneIfNeeded() async {
+        guard let scene = TickyScreenshotScene.name,
+              scene == "active" || scene == "paused",
+              session.state == .idle,
+              let bpm = BPM(fixedBPM),
+              session.configureFixedCadence(bpm: bpm, singleStageTimer: .off),
+              let snapshot = session.makeExecutionSnapshot() else { return }
+
+        let outcome = await workoutCoordinator.beginIPhoneWorkoutAfterCheckingRemote(using: snapshot)
+        guard outcome == .started else { return }
+        // Skip the countdown view in screenshot scenes: let the deadline pass,
+        // confirm synchronously, then present the workout screen directly.
+        try? await Task.sleep(for: .seconds(3.2))
+        guard workoutCoordinator.finishCountdown(), session.state != .idle else { return }
+        if scene == "paused" {
+            workoutCoordinator.pause()
+        }
+        showingWorkoutFlow = true
+    }
+    #endif
 
     private var standbyView: some View {
         ScrollView {
@@ -1251,15 +1289,23 @@ private struct PhoneWorkoutView: View {
         session.executionSnapshot?.mode == .stageTraining
     }
 
+    private var screenshotFixedElapsed: TimeInterval? {
+        #if DEBUG
+        TickyScreenshotScene.fixedElapsed
+        #else
+        nil
+        #endif
+    }
+
     var body: some View {
         ZStack {
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 GeometryReader { proxy in
                     VStack(alignment: .leading, spacing: 0) {
                         topSection(
-                            elapsedSeconds: workoutCoordinator.core.currentElapsed(
-                                at: context.date
-                            ) ?? session.executionDurationSeconds
+                            elapsedSeconds: screenshotFixedElapsed
+                                ?? workoutCoordinator.core.currentElapsed(at: context.date)
+                                ?? session.executionDurationSeconds
                         )
                             .padding(.top, 8)
 

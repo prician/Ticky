@@ -433,6 +433,168 @@ final class SharedWorkoutSyncTests: XCTestCase {
         XCTAssertTrue(reloaded.all().isEmpty)
     }
 
+    func test结束状态只有本机处理完成后才允许确认收到() throws {
+        let clock = MutableWorkoutSyncClock(date: date(900))
+        let phone = SharedWorkoutSyncCore(
+            localDevice: iPhoneIdentity,
+            transport: InMemoryWorkoutTransport(),
+            clock: clock
+        )
+        let recordID: UUID
+
+        XCTAssertEqual(
+            phone.beginIPhoneWorkout(using: makeFixedSnapshot(bpm: 180, at: 900)),
+            .started
+        )
+        clock.advance(by: 3)
+        XCTAssertTrue(phone.confirmCountdown())
+        recordID = try XCTUnwrap(phone.state?.session.recordID)
+        XCTAssertFalse(phone.isEndedHandled(recordID: recordID))
+
+        phone.requestEnd()
+        XCTAssertTrue(phone.confirmEnd())
+        XCTAssertTrue(phone.isEndedHandled(recordID: recordID))
+        XCTAssertFalse(phone.isEndedHandled(recordID: UUID()))
+    }
+
+    func test手机重开后保持待机且点击开始重新加入自己的运动() throws {
+        let clock = MutableWorkoutSyncClock(date: date(1_000))
+        let phone = SharedWorkoutSyncCore(
+            localDevice: iPhoneIdentity,
+            transport: InMemoryWorkoutTransport(),
+            clock: clock
+        )
+        XCTAssertEqual(
+            phone.beginIPhoneWorkout(using: makeFixedSnapshot(bpm: 180, at: 1_000)),
+            .started
+        )
+        clock.advance(by: 3)
+        XCTAssertTrue(phone.confirmCountdown())
+        clock.advance(by: 60)
+        let liveState = try XCTUnwrap(phone.state)
+
+        // The phone app was killed and relaunched: standby until the user taps start.
+        let relaunchedPhone = SharedWorkoutSyncCore(
+            localDevice: iPhoneIdentity,
+            transport: InMemoryWorkoutTransport(),
+            clock: clock
+        )
+        var relaunchedEvents: [SharedWorkoutSyncEvent] = []
+        relaunchedPhone.onEvent = { relaunchedEvents.append($0) }
+        relaunchedPhone.receiveRemoteState(liveState)
+        XCTAssertNil(relaunchedPhone.state)
+        XCTAssertTrue(relaunchedEvents.isEmpty)
+
+        XCTAssertEqual(
+            relaunchedPhone.beginIPhoneWorkout(using: makeFixedSnapshot(bpm: 200, at: 1_063)),
+            .adoptedWatchWorkout
+        )
+        XCTAssertEqual(relaunchedPhone.state?.session.id, liveState.session.id)
+        XCTAssertEqual(relaunchedPhone.currentElapsed(at: clock.now()), 60)
+        XCTAssertEqual(relaunchedEvents, [.adoptedWatchWorkout])
+
+        // The same holds for the Watch after it was killed and relaunched.
+        let watch = SharedWorkoutSyncCore(
+            localDevice: watchIdentity,
+            transport: InMemoryWorkoutTransport(),
+            clock: clock
+        )
+        XCTAssertEqual(
+            watch.beginWatchWorkout(using: makeFixedSnapshot(bpm: 180, at: 1_063)),
+            .started
+        )
+        clock.advance(by: 3)
+        XCTAssertTrue(watch.confirmCountdown())
+        clock.advance(by: 15)
+        let watchState = try XCTUnwrap(watch.state)
+        let relaunchedWatch = SharedWorkoutSyncCore(
+            localDevice: watchIdentity,
+            transport: InMemoryWorkoutTransport(),
+            clock: clock
+        )
+        relaunchedWatch.receiveRemoteState(watchState)
+        XCTAssertNil(relaunchedWatch.state)
+        XCTAssertEqual(
+            relaunchedWatch.beginWatchWorkout(using: makeFixedSnapshot(bpm: 200, at: 1_081)),
+            .adoptedWatchWorkout
+        )
+        XCTAssertEqual(relaunchedWatch.state?.session.id, watchState.session.id)
+        XCTAssertEqual(relaunchedWatch.currentElapsed(at: clock.now()), 15)
+    }
+
+    func test待机设备收到自己发起运动的结束状态仍保存记录() throws {
+        let clock = MutableWorkoutSyncClock(date: date(1_100))
+        let phone = SharedWorkoutSyncCore(
+            localDevice: iPhoneIdentity,
+            transport: InMemoryWorkoutTransport(),
+            clock: clock
+        )
+        XCTAssertEqual(
+            phone.beginIPhoneWorkout(using: makeFixedSnapshot(bpm: 180, at: 1_100)),
+            .started
+        )
+        clock.advance(by: 3)
+        XCTAssertTrue(phone.confirmCountdown())
+        clock.advance(by: 20)
+        phone.requestEnd()
+        XCTAssertTrue(phone.confirmEnd())
+        let endedState = try XCTUnwrap(phone.state)
+        let endedAt = endedState.endedAt ?? endedState.updatedAt
+
+        let relaunchedPhone = SharedWorkoutSyncCore(
+            localDevice: iPhoneIdentity,
+            transport: InMemoryWorkoutTransport(),
+            clock: clock
+        )
+        var events: [SharedWorkoutSyncEvent] = []
+        relaunchedPhone.onEvent = { events.append($0) }
+        relaunchedPhone.receiveRemoteState(endedState)
+        XCTAssertNil(relaunchedPhone.state)
+        XCTAssertEqual(events, [.ended(WorkoutRecord(
+            id: endedState.session.recordID,
+            snapshot: endedState.executionSnapshot,
+            date: endedAt,
+            durationSeconds: endedState.elapsed(at: endedAt),
+            isCompleted: true
+        )!)])
+    }
+
+    func test已结束的会话在重启后仍不能被旧状态恢复() throws {
+        let suiteName = "SharedWorkoutSyncTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let store = UserDefaultsSharedWorkoutEndedSessionStore(defaults: defaults)
+        let clock = MutableWorkoutSyncClock(date: date(1_200))
+        let phone = SharedWorkoutSyncCore(
+            localDevice: iPhoneIdentity,
+            transport: InMemoryWorkoutTransport(),
+            clock: clock,
+            endedSessionStore: store
+        )
+        XCTAssertEqual(
+            phone.beginIPhoneWorkout(using: makeFixedSnapshot(bpm: 180, at: 1_200)),
+            .started
+        )
+        clock.advance(by: 3)
+        XCTAssertTrue(phone.confirmCountdown())
+        clock.advance(by: 10)
+        let stalePlaying = try XCTUnwrap(phone.state)
+        phone.requestEnd()
+        XCTAssertTrue(phone.confirmEnd())
+
+        let relaunchedWatch = SharedWorkoutSyncCore(
+            localDevice: watchIdentity,
+            transport: InMemoryWorkoutTransport(),
+            clock: clock,
+            endedSessionStore: store
+        )
+        var events: [SharedWorkoutSyncEvent] = []
+        relaunchedWatch.onEvent = { events.append($0) }
+        relaunchedWatch.receiveRemoteState(stalePlaying)
+        XCTAssertNil(relaunchedWatch.state, "已结束的会话不能被旧的播放状态恢复")
+        XCTAssertTrue(events.isEmpty)
+    }
+
     private var iPhoneIdentity: SharedWorkoutDeviceIdentity {
         SharedWorkoutDeviceIdentity(role: .iPhone, sourceID: "phone")
     }

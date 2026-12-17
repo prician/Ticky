@@ -120,6 +120,22 @@ public struct WorkoutRecord: Identifiable, Equatable, Codable, Sendable {
         self.isCompleted = isCompleted
     }
 
+    /// The same record carrying the live distance, energy and pace of the
+    /// workout it belongs to.
+    public func withMetrics(_ metrics: WorkoutRecordMetrics) -> WorkoutRecord {
+        WorkoutRecord(
+            id: id,
+            date: date,
+            durationSeconds: durationSeconds,
+            kind: kind,
+            bpm: bpm,
+            singleStageTimer: singleStageTimer,
+            stages: stages,
+            metrics: metrics,
+            isCompleted: isCompleted
+        ) ?? self
+    }
+
     public init?(
         id: UUID = UUID(),
         date: Date,

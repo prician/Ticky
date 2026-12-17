@@ -1,5 +1,20 @@
 import Foundation
 import Observation
+import os
+
+// TEMPORARY DIAGNOSTIC LOGGING — remove once the cross-device end sync issue
+// is identified. Filter Console.app by "TickySync".
+enum SharedWorkoutSyncLog {
+    static let logger = Logger(subsystem: "TickySync", category: "shared-workout")
+
+    static func tag(_ state: SharedWorkoutExecutionState) -> String {
+        "\(state.phase.rawValue) s=\(state.session.id.uuidString.prefix(8)) r=\(state.revision) from=\(state.sourceDevice.role.rawValue)"
+    }
+
+    static func info(_ message: String) {
+        logger.notice("\(message, privacy: .public)")
+    }
+}
 
 // SHARED WORKOUT STATE CONTRACT — DO NOT CHANGE CASUALLY
 //
@@ -270,15 +285,21 @@ public final class SharedWorkoutSyncCore {
     private let clock: any MetronomeSessionClock
     private let transport: any SharedWorkoutSyncTransport
     private var emittedRecordIDs: Set<UUID> = []
+    private var endedSessionIDs: Set<UUID> = []
+    private var handledEndedRecordIDs: Set<UUID> = []
+    private let endedSessionStore: (any SharedWorkoutEndedSessionStore)?
 
     public init(
         localDevice: SharedWorkoutDeviceIdentity,
         transport: any SharedWorkoutSyncTransport,
-        clock: any MetronomeSessionClock = SystemMetronomeSessionClock()
+        clock: any MetronomeSessionClock = SystemMetronomeSessionClock(),
+        endedSessionStore: (any SharedWorkoutEndedSessionStore)? = nil
     ) {
         self.localDevice = localDevice
         self.transport = transport
         self.clock = clock
+        self.endedSessionStore = endedSessionStore
+        endedSessionIDs = endedSessionStore?.loadEndedSessionIDs() ?? []
     }
 
     @discardableResult
@@ -286,7 +307,7 @@ public final class SharedWorkoutSyncCore {
         using snapshot: WorkoutExecutionSnapshot
     ) -> SharedWorkoutBeginOutcome {
         guard localDevice.role == .iPhone else { return .alreadyActive }
-        return begin(using: snapshot, adoptingWatchWorkout: true)
+        return begin(using: snapshot)
     }
 
     /// Queries Watch before deciding whether an iPhone start joins an existing
@@ -297,7 +318,7 @@ public final class SharedWorkoutSyncCore {
     ) async -> SharedWorkoutBeginOutcome {
         guard localDevice.role == .iPhone else { return .alreadyActive }
         await requestLatestState()
-        return begin(using: snapshot, adoptingWatchWorkout: true)
+        return begin(using: snapshot)
     }
 
     @discardableResult
@@ -305,7 +326,7 @@ public final class SharedWorkoutSyncCore {
         using snapshot: WorkoutExecutionSnapshot
     ) -> SharedWorkoutBeginOutcome {
         guard localDevice.role == .watch else { return .alreadyActive }
-        return begin(using: snapshot, adoptingWatchWorkout: false)
+        return begin(using: snapshot)
     }
 
     /// Pulls the counterpart's latest state before a start decision. The platform
@@ -445,13 +466,26 @@ public final class SharedWorkoutSyncCore {
         current.playingStartedAt = nil
         stamp(&current, at: now)
         let record = makeRecord(for: current, endedAt: now)
+        rememberEnded(sessionID: current.session.id)
+        handledEndedRecordIDs.insert(record.id)
         latestEndedState = current
         commit(current, event: .ended(record))
         return true
     }
 
+    /// Records that the local workout for an ended session has fully stopped.
+    /// The transport must only acknowledge delivery after this is true.
+    public func markEndedHandled(recordID: UUID) {
+        handledEndedRecordIDs.insert(recordID)
+    }
+
+    public func isEndedHandled(recordID: UUID) -> Bool {
+        handledEndedRecordIDs.contains(recordID)
+    }
+
     public func acknowledgeEnded() {
         guard state?.phase == .ended else { return }
+        SharedWorkoutSyncLog.info("\(localDevice.role.rawValue) ended state cleared")
         state = nil
     }
 
@@ -471,9 +505,23 @@ public final class SharedWorkoutSyncCore {
     }
 
     public func receiveRemoteState(_ remote: SharedWorkoutExecutionState) {
+        // An ended session is final: a late active state for it must never
+        // restart or re-join the workout on this device.
+        SharedWorkoutSyncLog.info("RX \(localDevice.role.rawValue) got \(SharedWorkoutSyncLog.tag(remote)); local=\(state.map { SharedWorkoutSyncLog.tag($0) } ?? "nil")")
+
+        if remote.phase != .ended,
+           endedSessionIDs.contains(remote.session.id) {
+            SharedWorkoutSyncLog.info("RX ignored: session already ended")
+            return
+        }
+
         if let current = state, current.session.id == remote.session.id {
-            guard remote.supersedes(current) else { return }
+            guard remote.supersedes(current) else {
+                SharedWorkoutSyncLog.info("RX ignored: not newer than local")
+                return
+            }
             applyRemote(remote, replacing: current)
+            SharedWorkoutSyncLog.info("RX applied \(remote.phase.rawValue)")
             return
         }
 
@@ -486,6 +534,7 @@ public final class SharedWorkoutSyncCore {
 
             guard remote.phase.isActive,
                   remoteWinsConflict(remote, over: current) else {
+                SharedWorkoutSyncLog.info("RX ignored: different active session \(SharedWorkoutSyncLog.tag(current))")
                 return
             }
             state = remote
@@ -494,14 +543,16 @@ public final class SharedWorkoutSyncCore {
             return
         }
 
-        if remote.session.originatingDevice.role == .watch {
-            latestRemoteState = remote
-            if remote.phase == .ended {
-                emitEndedRecordIfNeeded(for: remote)
-            }
+        // Standby: cache the counterpart's state instead of resuming a workout
+        // behind the user's back. It is adopted when the user taps start, and an
+        // ended session still has to save its record on this device.
+        latestRemoteState = remote
+        if remote.phase == .ended {
+            emitEndedRecordIfNeeded(for: remote)
             return
         }
 
+        // A workout the iPhone just started launches the Watch into it directly.
         if localDevice.role == .watch,
            remote.session.originatingDevice.role == .iPhone {
             state = remote
@@ -515,15 +566,13 @@ public final class SharedWorkoutSyncCore {
     }
 
     private func begin(
-        using snapshot: WorkoutExecutionSnapshot,
-        adoptingWatchWorkout: Bool
+        using snapshot: WorkoutExecutionSnapshot
     ) -> SharedWorkoutBeginOutcome {
         guard state == nil else { return .alreadyActive }
 
-        if adoptingWatchWorkout,
-           let remote = latestRemoteState,
-           remote.session.originatingDevice.role == .watch,
-           remote.phase.isActive {
+        // Start joins whatever workout the pair currently has, including this
+        // device's own session left running by the counterpart after a relaunch.
+        if let remote = latestRemoteState, remote.phase.isActive {
             latestRemoteState = nil
             state = remote
             onEvent?(.adoptedWatchWorkout)
@@ -598,7 +647,13 @@ public final class SharedWorkoutSyncCore {
         }
     }
 
+    private func rememberEnded(sessionID: UUID) {
+        guard endedSessionIDs.insert(sessionID).inserted else { return }
+        endedSessionStore?.saveEndedSessionIDs(endedSessionIDs)
+    }
+
     private func emitEndedRecordIfNeeded(for state: SharedWorkoutExecutionState) {
+        rememberEnded(sessionID: state.session.id)
         guard emittedRecordIDs.insert(state.session.recordID).inserted else { return }
         let endedAt = state.endedAt ?? state.updatedAt
         latestEndedState = state

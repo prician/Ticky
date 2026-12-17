@@ -53,6 +53,7 @@ public final class WatchConnectivityWorkoutSyncTransport: NSObject,
     }
 
     public func activate() {
+        SharedWorkoutSyncLog.info("WC activate requested state=\(self.session.activationState.rawValue) reachable=\(self.session.isReachable) delegateSet=\(self.session.delegate != nil)")
         guard WCSession.isSupported() else {
             core?.syncTransportDidBecomeUnavailable()
             return
@@ -343,6 +344,7 @@ extension WatchConnectivityWorkoutSyncTransport: WCSessionDelegate {
     }
 
     private nonisolated func handleIncoming(_ message: [String: Any]) {
+        SharedWorkoutSyncLog.info("WC incoming keys=\(message.keys.sorted())")
         if let payload = V3WorkoutMetricSyncPayload(message: message) {
             Task { @MainActor [weak self] in
                 self?.onMetricsReceived?(payload)
@@ -358,13 +360,20 @@ extension WatchConnectivityWorkoutSyncTransport: WCSessionDelegate {
         }
 
         guard let payload = SharedWorkoutSyncPayload(applicationContext: message) else {
+            SharedWorkoutSyncLog.info("WC dropped message keys=\(message.keys.sorted())")
             return
         }
         Task { @MainActor [weak self] in
             guard let self else { return }
+            SharedWorkoutSyncLog.info("WC coreAttached=\(self.core != nil) reachable=\(self.session.isReachable)")
             self.core?.receiveRemoteState(payload.state)
+            let recordID = payload.state.session.recordID
             if payload.state.phase == .ended {
-                self.acknowledgeEnded(recordID: payload.state.session.recordID)
+                let handled = self.core?.isEndedHandled(recordID: recordID) == true
+                SharedWorkoutSyncLog.info("WC ended handled=\(handled) ack=\(handled)")
+                if handled {
+                    self.acknowledgeEnded(recordID: recordID)
+                }
             }
         }
     }

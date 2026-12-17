@@ -623,6 +623,139 @@ final class SharedWorkoutSessionCoordinatorTests: XCTestCase {
         XCTAssertEqual(remoteRecords.map(\.id), [ended.session.recordID])
     }
 
+    func test一端确认结束后另一端真正停止且旧状态不能恢复这场运动() throws {
+        let clock = CoordinatorClock(date: date(800))
+        let phoneSession = makeSession(clock: clock)
+        let watchSession = makeSession(clock: clock)
+        let phoneTransport = InMemoryCoordinatorTransport()
+        let watchTransport = InMemoryCoordinatorTransport()
+        phoneTransport.peer = watchTransport
+        watchTransport.peer = phoneTransport
+        let phoneCore = SharedWorkoutSyncCore(
+            localDevice: phoneIdentity,
+            transport: phoneTransport,
+            clock: clock
+        )
+        let watchCore = SharedWorkoutSyncCore(
+            localDevice: watchIdentity,
+            transport: watchTransport,
+            clock: clock
+        )
+        phoneTransport.receiver = phoneCore
+        watchTransport.receiver = watchCore
+        let phoneCoordinator = SharedWorkoutSessionCoordinator(
+            core: phoneCore,
+            session: phoneSession,
+            localDevice: phoneIdentity
+        )
+        let watchCoordinator = SharedWorkoutSessionCoordinator(
+            core: watchCore,
+            session: watchSession,
+            localDevice: watchIdentity
+        )
+        var watchRecords: [WorkoutRecord] = []
+        watchSession.onWorkoutRecordCreated = { watchRecords.append($0) }
+
+        XCTAssertEqual(
+            phoneCoordinator.beginIPhoneWorkout(
+                using: makeFixedSnapshot(bpm: 180, at: clock.now())
+            ),
+            .started
+        )
+        clock.advance(by: 3)
+        XCTAssertTrue(phoneCoordinator.finishCountdown())
+        clock.advance(by: 5)
+        let endedSessionID = try XCTUnwrap(phoneCore.state?.session.id)
+        let recordID = try XCTUnwrap(phoneCore.state?.session.recordID)
+        var staleActiveState = try XCTUnwrap(watchCore.state)
+        XCTAssertEqual(watchSession.state, .playing)
+
+        phoneCoordinator.requestEnd()
+        XCTAssertTrue(phoneCoordinator.confirmEnd())
+
+        XCTAssertEqual(watchSession.state, .idle)
+        XCTAssertTrue(watchCore.isEndedHandled(recordID: recordID))
+        XCTAssertTrue(phoneCore.isEndedHandled(recordID: recordID))
+        XCTAssertEqual(watchRecords.map(\.id), [recordID])
+
+        // A late active state and a duplicate ended state must not revive the
+        // workout or add a second record.
+        watchCore.receiveRemoteState(staleActiveState)
+        XCTAssertNil(watchCore.state)
+        XCTAssertEqual(watchSession.state, .idle)
+
+        staleActiveState.sourceDevice = watchIdentity
+        phoneCore.acknowledgeEnded()
+        phoneCore.receiveRemoteState(staleActiveState)
+        XCTAssertNil(phoneCore.state)
+        XCTAssertEqual(
+            phoneCoordinator.beginIPhoneWorkout(
+                using: makeFixedSnapshot(bpm: 180, at: clock.now())
+            ),
+            .started
+        )
+        XCTAssertNotEqual(phoneCore.state?.session.id, endedSessionID)
+        XCTAssertEqual(phoneCore.state?.elapsedSeconds, 0)
+    }
+
+    func test手机重开后点击开始重新加入自己的运动并恢复HealthKit() throws {
+        let clock = CoordinatorClock(date: date(900))
+        let phoneCore = SharedWorkoutSyncCore(
+            localDevice: phoneIdentity,
+            transport: InMemoryCoordinatorTransport(),
+            clock: clock
+        )
+        let phoneSession = makeSession(clock: clock)
+        let phoneCoordinator = SharedWorkoutSessionCoordinator(
+            core: phoneCore,
+            session: phoneSession,
+            localDevice: phoneIdentity
+        )
+        XCTAssertEqual(
+            phoneCoordinator.beginIPhoneWorkout(
+                using: makeFixedSnapshot(bpm: 180, at: clock.now())
+            ),
+            .started
+        )
+        clock.advance(by: 3)
+        XCTAssertTrue(phoneCoordinator.finishCountdown())
+        clock.advance(by: 60)
+        let liveState = try XCTUnwrap(phoneCore.state)
+
+        // Relaunch: a fresh core, coordinator and session on the same device.
+        let relaunchedCore = SharedWorkoutSyncCore(
+            localDevice: phoneIdentity,
+            transport: InMemoryCoordinatorTransport(),
+            clock: clock
+        )
+        let relaunchedSession = makeSession(clock: clock)
+        let relaunchedCoordinator = SharedWorkoutSessionCoordinator(
+            core: relaunchedCore,
+            session: relaunchedSession,
+            localDevice: phoneIdentity
+        )
+        var healthKitStarts: [Date] = []
+        relaunchedCoordinator.onLocalWorkoutStarted = { healthKitStarts.append($0) }
+        var watchLaunchRequests = 0
+        relaunchedCoordinator.onWatchLaunchRequested = { watchLaunchRequests += 1 }
+
+        relaunchedCore.receiveRemoteState(liveState)
+        XCTAssertEqual(relaunchedSession.state, .idle, "重开后先待机，不自动恢复运动")
+
+        XCTAssertEqual(
+            relaunchedCoordinator.beginIPhoneWorkout(
+                using: makeFixedSnapshot(bpm: 180, at: clock.now())
+            ),
+            .adoptedWatchWorkout
+        )
+        XCTAssertEqual(relaunchedCore.state?.session.id, liveState.session.id)
+        XCTAssertEqual(relaunchedCore.currentElapsed(at: clock.now()), 60)
+        XCTAssertEqual(relaunchedSession.state, .playing)
+        XCTAssertEqual(healthKitStarts, [liveState.startsAt].compactMap { $0 })
+        XCTAssertEqual(watchLaunchRequests, 0)
+
+    }
+
     private var phoneIdentity: SharedWorkoutDeviceIdentity {
         SharedWorkoutDeviceIdentity(role: .iPhone, sourceID: "phone")
     }

@@ -202,6 +202,7 @@ public final class SharedWorkoutSessionCoordinator {
         case .ended(let record):
             guard let endedState = core.latestEndedState else { return }
             let isCurrentSession = core.state?.session.recordID == record.id
+            SharedWorkoutSyncLog.info("CO \(localDevice.role.rawValue) ended event current=\(isCurrentSession) sessionState=\(self.session.state)")
             if isCurrentSession {
                 countdownDeadline = nil
                 isEndConfirmationPresented = false
@@ -209,20 +210,27 @@ public final class SharedWorkoutSessionCoordinator {
                 activeSessionID = nil
                 activeSessionWritesHealthKit = false
                 if session.state != .idle {
-                    try? session.end(
-                        recordID: record.id,
-                        durationSeconds: record.durationSeconds,
-                        endedAt: record.date
-                    )
+                    do {
+                        try session.end(
+                            recordID: record.id,
+                            durationSeconds: record.durationSeconds,
+                            endedAt: record.date
+                        )
+                    } catch {
+                        session.abandonWorkout()
+                        onRemoteRecord?(record, endedState)
+                    }
                 } else {
                     onRemoteRecord?(record, endedState)
                 }
+                SharedWorkoutSyncLog.info("CO after end sessionState=\(self.session.state)")
                 if core.state?.phase == .ended {
                     core.acknowledgeEnded()
                 }
             } else {
                 onRemoteRecord?(record, endedState)
             }
+            core.markEndedHandled(recordID: record.id)
 
         case .adoptedWatchWorkout:
             if let state = core.state {

@@ -1,4 +1,5 @@
 @preconcurrency import HealthKit
+import os
 import Foundation
 import TickyCore
 
@@ -207,7 +208,11 @@ final class V3HealthKitWorkoutAdapter: NSObject, V3WorkoutHealthAdapting {
                 quantityType: type,
                 quantitySamplePredicate: predicate,
                 options: .cumulativeSum
-            ) { _, statistics, _ in
+            ) { _, statistics, error in
+                // TEMPORARY DIAGNOSTIC LOGGING — remove with the TickySync logs.
+                Logger(subsystem: "TickySync", category: "health").notice(
+                    "HK \(type.identifier) sum=\(statistics?.sumQuantity().map { String($0.doubleValue(for: unit)) } ?? "nil") error=\(error.map { String(describing: $0) } ?? "nil")"
+                )
                 continuation.resume(
                     returning: statistics?
                         .sumQuantity()?

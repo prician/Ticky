@@ -30,7 +30,10 @@ final class V3WorkoutRuntime {
     }
 
     var shouldShowWatchMetricsHint: Bool {
-        deviceRole == .iPhone && latestWatchMetricsUpdatedAt == nil
+        #if DEBUG
+        if TickyScreenshotScene.isEnabled { return false }
+        #endif
+        return deviceRole == .iPhone && latestWatchMetricsUpdatedAt == nil
     }
 
     var watchMetricsConnectionLost: Bool {
@@ -69,7 +72,9 @@ final class V3WorkoutRuntime {
         }
 
         #if DEBUG
-        if let count = Self.uiTestingRecordCount(),
+        if TickyScreenshotScene.isEnabled {
+            storedRecords = Self.screenshotRecords()
+        } else if let count = Self.uiTestingRecordCount(),
            let fixture = Self.fixtureRecords(count: count) {
             storedRecords = fixture
         }
@@ -78,7 +83,7 @@ final class V3WorkoutRuntime {
         let now = Date()
         var storedWeekSummary = weekSummaryStorage.loadWeekSummary()
         #if DEBUG
-        if Self.uiTestingRecordCount() != nil {
+        if TickyScreenshotScene.isEnabled || Self.uiTestingRecordCount() != nil {
             storedWeekSummary = nil
         }
         #endif
@@ -139,6 +144,12 @@ final class V3WorkoutRuntime {
         activeWorkoutSessionID = sessionID
         metrics = V3WorkoutMetrics()
         latestWatchMetricsUpdatedAt = nil
+        #if DEBUG
+        if TickyScreenshotScene.isEnabled {
+            metrics = Self.screenshotMetrics
+            return
+        }
+        #endif
         guard !skipsHealthWorkoutForUITesting else { return }
         await ensureHealthAuthorization()
         _ = await healthAdapter.startWorkout(at: startDate)
@@ -154,6 +165,12 @@ final class V3WorkoutRuntime {
 
     func refreshMetrics() async {
         guard activeWorkoutStartedAt != nil, deviceRole == .watch else { return }
+        #if DEBUG
+        if TickyScreenshotScene.isEnabled {
+            metrics = Self.screenshotMetrics
+            return
+        }
+        #endif
         metrics = await healthAdapter.currentMetrics()
         guard let activeWorkoutSessionID else { return }
         metricsSyncSender?(
@@ -192,7 +209,8 @@ final class V3WorkoutRuntime {
                 ?? sharedState?.countdownDeadline
                 ?? record.date.addingTimeInterval(-record.durationSeconds),
             writerMark: sharedState?.session.healthKitWriterMark
-                ?? .initiatingDevice(sourceID: deviceID)
+                ?? .initiatingDevice(sourceID: deviceID),
+            includesLiveMetrics: sharedState.map { $0.session.recordID == record.id } ?? true
         )
     }
 
@@ -204,15 +222,26 @@ final class V3WorkoutRuntime {
             record,
             startedAt: state.startsAt
                 ?? state.countdownDeadline,
-            writerMark: state.session.healthKitWriterMark
+            writerMark: state.session.healthKitWriterMark,
+            includesLiveMetrics: activeWorkoutSessionID == state.session.id
         )
     }
 
     private func persist(
-        _ record: WorkoutRecord,
+        _ incomingRecord: WorkoutRecord,
         startedAt: Date,
-        writerMark: V3HealthKitWriterMark
+        writerMark: V3HealthKitWriterMark,
+        includesLiveMetrics: Bool
     ) {
+        let record = includesLiveMetrics
+            ? incomingRecord.withMetrics(
+                WorkoutRecordMetrics(
+                    distanceKilometers: metrics.distanceMeters.map { $0 / 1_000 },
+                    activeEnergyKilocalories: metrics.activeEnergyKilocalories,
+                    averagePaceSecondsPerKilometer: metrics.averagePaceSecondsPerKilometer
+                )
+            )
+            : incomingRecord
         guard !records.contains(where: { $0.id == record.id }) else { return }
 
         refreshWeekState()
@@ -287,6 +316,84 @@ final class V3WorkoutRuntime {
             .flatMap { Int($0.dropFirst(prefix.count)) }
     }
 
+    private static let screenshotMetrics = V3WorkoutMetrics(
+        distanceMeters: 2_840,
+        activeEnergyKilocalories: 236,
+        averagePaceSecondsPerKilometer: 375,
+        currentHeartRateBPM: 132
+    )
+
+    private static func screenshotRecords() -> [WorkoutRecord] {
+        let now = Date()
+        let calendar = Calendar.current
+        func date(daysAgo: Int, hour: Int, minute: Int) -> Date {
+            let day = calendar.date(byAdding: .day, value: -daysAgo, to: now) ?? now
+            return calendar.date(bySettingHour: hour, minute: minute, second: 0, of: day) ?? day
+        }
+        func stages(_ pairs: [(Int, Int)]) -> [WorkoutStage] {
+            pairs.compactMap { WorkoutStage(minutes: $0.0, bpm: BPM($0.1)!) }
+        }
+        func metrics(_ distance: Double, _ energy: Double, _ pace: TimeInterval) -> WorkoutRecordMetrics {
+            WorkoutRecordMetrics(
+                distanceKilometers: distance,
+                activeEnergyKilocalories: energy,
+                averagePaceSecondsPerKilometer: pace
+            )
+        }
+        // 单段与多段（阶段训练）交替出现，让截图里同时看到两种记录卡片。
+        let records: [WorkoutRecord?] = [
+            WorkoutRecord(
+                date: date(daysAgo: 0, hour: 7, minute: 12),
+                durationSeconds: 32 * 60,
+                kind: .fixedCadence,
+                bpm: BPM(178)!,
+                singleStageTimer: .off,
+                metrics: metrics(3.12, 246, 369)
+            ),
+            WorkoutRecord(
+                date: date(daysAgo: 1, hour: 18, minute: 40),
+                durationSeconds: 28 * 60,
+                kind: .stageTraining,
+                bpm: BPM(160)!,
+                stages: stages([(5, 160), (18, 180), (5, 165)]),
+                metrics: metrics(2.76, 214, 372)
+            ),
+            WorkoutRecord(
+                date: date(daysAgo: 2, hour: 7, minute: 5),
+                durationSeconds: 36 * 60,
+                kind: .fixedCadence,
+                bpm: BPM(175)!,
+                singleStageTimer: .off,
+                metrics: metrics(3.48, 272, 378)
+            ),
+            WorkoutRecord(
+                date: date(daysAgo: 3, hour: 19, minute: 15),
+                durationSeconds: 22 * 60,
+                kind: .stageTraining,
+                bpm: BPM(160)!,
+                stages: stages([(3, 160), (10, 180), (6, 176), (3, 165)]),
+                metrics: metrics(2.18, 168, 365)
+            ),
+            WorkoutRecord(
+                date: date(daysAgo: 4, hour: 9, minute: 30),
+                durationSeconds: 40 * 60,
+                kind: .fixedCadence,
+                bpm: BPM(172)!,
+                singleStageTimer: .off,
+                metrics: metrics(3.75, 301, 384)
+            ),
+            WorkoutRecord(
+                date: date(daysAgo: 6, hour: 8, minute: 20),
+                durationSeconds: 26 * 60,
+                kind: .stageTraining,
+                bpm: BPM(155)!,
+                stages: stages([(3, 155), (5, 170), (10, 182), (5, 172), (3, 160)]),
+                metrics: metrics(2.55, 199, 370)
+            ),
+        ]
+        return WorkoutRecordRetention.keepingLatest(records.compactMap { $0 })
+    }
+
     private static func fixtureRecords(count: Int) -> [WorkoutRecord]? {
         guard count > 0 else { return [] }
         let now = Date()
@@ -308,3 +415,33 @@ final class V3WorkoutRuntime {
     }
     #endif
 }
+
+#if DEBUG
+enum TickyScreenshotScene {
+    static var name: String? {
+        let prefix = "--ui-testing-screenshot-scene="
+        return ProcessInfo.processInfo.arguments
+            .first(where: { $0.hasPrefix(prefix) })
+            .map { String($0.dropFirst(prefix.count)) }
+    }
+
+    static var isEnabled: Bool { name != nil }
+
+    static var fixedElapsed: TimeInterval? {
+        name == "active" || name == "paused" ? 1_122 : nil
+    }
+}
+
+@MainActor
+final class ScreenshotNoopAudioPlaybackService: AudioPlaybackService {
+    var onAudioRouteFailure: (() -> Void)?
+    var lastFailureDiagnostic: String? { nil }
+
+    func start(bpm: BPM) throws {}
+    func changeBPM(to bpm: BPM) throws {}
+    func changeBPM(to bpm: BPM, restartsAccentCycle: Bool) throws {}
+    func pause() throws {}
+    func resume() throws {}
+    func stop() throws {}
+}
+#endif

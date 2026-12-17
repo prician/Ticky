@@ -51,8 +51,15 @@ struct TickyApp: App {
     init() {
         let defaults = UserDefaults.standard
         let storage = UserDefaultsBPMStorage(defaults: defaults)
+        #if DEBUG
+        let audioPlaybackService: any AudioPlaybackService = TickyScreenshotScene.isEnabled
+            ? ScreenshotNoopAudioPlaybackService()
+            : WatchAudioPlaybackService()
+        #else
+        let audioPlaybackService: any AudioPlaybackService = WatchAudioPlaybackService()
+        #endif
         let session = MetronomeSession(
-            audioPlaybackService: WatchAudioPlaybackService(),
+            audioPlaybackService: audioPlaybackService,
             bpmStorage: storage
         )
         let migratedLegacyConfiguration: RestorableWorkoutConfiguration?
@@ -75,7 +82,8 @@ struct TickyApp: App {
         let localDevice = SharedWorkoutDeviceIdentity(role: .watch, sourceID: sourceID)
         let workoutSyncCore = SharedWorkoutSyncCore(
             localDevice: localDevice,
-            transport: workoutSyncTransport
+            transport: workoutSyncTransport,
+            endedSessionStore: UserDefaultsSharedWorkoutEndedSessionStore(defaults: defaults)
         )
         let workoutCoordinator = SharedWorkoutSessionCoordinator(
             core: workoutSyncCore,
