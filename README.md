@@ -1,7 +1,7 @@
 # Ticky
 
-Ticky：超慢跑节拍器  
-Ticky: Run Metronome
+Ticky - 超慢跑节拍器  
+Ticky - Running Metronome
 
 以 Apple Watch 为核心的超慢跑节拍器 MVP。
 
@@ -12,6 +12,7 @@ Ticky: Run Metronome
 - [MVP 纵向功能分片 Specs](docs/specs/mvp/README.md)
 - [领域词汇表](GLOSSARY.md)
 - [设备测试矩阵](docs/device-matrix.md)
+- [App Store 命名与 ASO](docs/app-store-naming.md)
 - [二期 PRD](docs/prd/v2.md)
 - [二期规划 Backlog](docs/backlog.md)
 - [ADR 0001：后台音频机制](docs/adr/0001-background-audio-mechanism.md)

@@ -1,14 +1,14 @@
 # Ticky MVP PRD
 
-- **产品名（中文）**：Ticky：超慢跑节拍器
-- **产品名（英文）**：Ticky: Run Metronome
+- **产品名（中文）**：Ticky - 超慢跑节拍器
+- **产品名（英文）**：Ticky - Running Metronome
 - **版本**：MVP v0.1
 - **主平台**：Apple Watch
 - **目标系统**：watchOS 11+，iOS 18+
 - **状态**：待实施
 - **文档来源**：产品拷问、已确认 ADR、设备矩阵与二期 Backlog
 
-> 命名约束：产品名中不使用连字符 `-`。
+> 命名约束：商店页命名以 [App Store 命名与 ASO](../app-store-naming.md) 为准。
 
 ## Problem Statement
 
@@ -92,7 +92,7 @@ MVP 不以「模拟器里点击开始能响」为完成标准。唯一核心验�
 - 最低系统为 watchOS 11 与 iOS 18。
 - 首版界面使用 SwiftUI。
 - Apple Watch 支持独立启动和单独使用；首次没有 iPhone 数据时使用默认 180 BPM。
-- 用户可见名称为 `Ticky：超慢跑节拍器`，英文市场名称为 `Ticky: Run Metronome`；不得在名称中使用连字符。
+- 用户可见名称为 `Ticky - 超慢跑节拍器`，英文市场名称为 `Ticky - Running Metronome`；完整商店页命名见 [App Store 命名与 ASO](../app-store-naming.md)。
 
 ### UI 设计方案
 
@@ -314,7 +314,7 @@ Ticky 采用偏 Apple 原生的轻盈、专业、清爽风格，通过圆润数�
 ### 发布与审核关注点
 
 - 后台音频模式必须与用户可感知的节拍器用途一致。
-- App Store 展示名称中不使用连字符。
+- App Store 展示名称使用 `-` 分隔，见 [App Store 命名与 ASO](../app-store-naming.md)。
 - 不应把「仅模拟器可播放」作为发布准备完成。
 
 ### 待正式发布 PRD

@@ -13,8 +13,8 @@
 		A10000000000000000000004 /* TickyCore in Frameworks */ = {isa = PBXBuildFile; productRef = A30000000000000000000001 /* TickyCore */; };
 		A10000000000000000000005 /* TickyWatchAudio in Frameworks */ = {isa = PBXBuildFile; productRef = A30000000000000000000002 /* TickyWatchAudio */; };
 		A10000000000000000000006 /* V3WorkoutMetricsWatchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000007 /* V3WorkoutMetricsWatchView.swift */; };
-		A10000000000000000000007 /* V3WorkoutRuntime.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000009 /* V3WorkoutRuntime.swift */; };
-		A10000000000000000000008 /* V3HealthKitWorkoutAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000A /* V3HealthKitWorkoutAdapter.swift */; };
+		A10000000000000000000007 /* ../Phone/V3WorkoutRuntime.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000009 /* ../Phone/V3WorkoutRuntime.swift */; };
+		A10000000000000000000008 /* ../Phone/V3HealthKitWorkoutAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000A /* ../Phone/V3HealthKitWorkoutAdapter.swift */; };
 		A10000000000000000000009 /* HealthKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000B /* HealthKit.framework */; };
 		C0DEC0DE000000000000000B /* TickyLocalization in Frameworks */ = {isa = PBXBuildFile; productRef = C0DEC0DE000000000000000E /* TickyLocalization */; };
 		C0DEC0DE000000000000000C /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = C0DEC0DE000000000000000F /* Localizable.xcstrings */; };
@@ -31,8 +31,8 @@
 		A20000000000000000000006 /* Package.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Package.swift; sourceTree = "<group>"; };
 		A20000000000000000000007 /* V3WorkoutMetricsWatchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = V3WorkoutMetricsWatchView.swift; sourceTree = "<group>"; };
 		A20000000000000000000008 /* TickyWatch.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = TickyWatch.entitlements; sourceTree = "<group>"; };
-		A20000000000000000000009 /* V3WorkoutRuntime.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../Phone/V3WorkoutRuntime.swift; sourceTree = "<group>"; };
-		A2000000000000000000000A /* V3HealthKitWorkoutAdapter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../Phone/V3HealthKitWorkoutAdapter.swift; sourceTree = "<group>"; };
+		A20000000000000000000009 /* ../Phone/V3WorkoutRuntime.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../Phone/V3WorkoutRuntime.swift; sourceTree = "<group>"; };
+		A2000000000000000000000A /* ../Phone/V3HealthKitWorkoutAdapter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../Phone/V3HealthKitWorkoutAdapter.swift; sourceTree = "<group>"; };
 		A2000000000000000000000B /* HealthKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = HealthKit.framework; path = System/Library/Frameworks/HealthKit.framework; sourceTree = SDKROOT; };
 		C0DEC0DE000000000000000F /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		C0DEC0DE0000000000000010 /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
@@ -63,16 +63,6 @@
 			);
 			sourceTree = "<group>";
 		};
-		C0DEC0DE0000000000000011 /* Resources */ = {
-			isa = PBXGroup;
-			children = (
-				C0DEC0DE000000000000000F /* Localizable.xcstrings */,
-				C0DEC0DE0000000000000010 /* InfoPlist.xcstrings */,
-				C0DEC0DE0000000000000013 /* Assets.xcassets */,
-			);
-			path = Resources;
-			sourceTree = "<group>";
-		};
 		A50000000000000000000002 /* App */ = {
 			isa = PBXGroup;
 			children = (
@@ -80,8 +70,8 @@
 				A20000000000000000000002 /* MetronomeView.swift */,
 				A20000000000000000000003 /* Theme.swift */,
 				A20000000000000000000007 /* V3WorkoutMetricsWatchView.swift */,
-				A20000000000000000000009 /* V3WorkoutRuntime.swift */,
-				A2000000000000000000000A /* V3HealthKitWorkoutAdapter.swift */,
+				A20000000000000000000009 /* ../Phone/V3WorkoutRuntime.swift */,
+				A2000000000000000000000A /* ../Phone/V3HealthKitWorkoutAdapter.swift */,
 				A2000000000000000000000B /* HealthKit.framework */,
 				A20000000000000000000004 /* Info.plist */,
 				A20000000000000000000008 /* TickyWatch.entitlements */,
@@ -96,6 +86,16 @@
 				A20000000000000000000005 /* Ticky.app */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		C0DEC0DE0000000000000011 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				C0DEC0DE000000000000000F /* Localizable.xcstrings */,
+				C0DEC0DE0000000000000010 /* InfoPlist.xcstrings */,
+				C0DEC0DE0000000000000013 /* Assets.xcassets */,
+			);
+			path = Resources;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -182,8 +182,8 @@
 				A10000000000000000000002 /* MetronomeView.swift in Sources */,
 				A10000000000000000000003 /* Theme.swift in Sources */,
 				A10000000000000000000006 /* V3WorkoutMetricsWatchView.swift in Sources */,
-				A10000000000000000000007 /* V3WorkoutRuntime.swift in Sources */,
-				A10000000000000000000008 /* V3HealthKitWorkoutAdapter.swift in Sources */,
+				A10000000000000000000007 /* ../Phone/V3WorkoutRuntime.swift in Sources */,
+				A10000000000000000000008 /* ../Phone/V3HealthKitWorkoutAdapter.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -254,7 +254,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.ticky.Ticky.iphone.watch;
 				PRODUCT_NAME = Ticky;
 				SDKROOT = watchos;
-				SKIP_INSTALL = NO;
+				SKIP_INSTALL = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = 4;
@@ -281,7 +281,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.ticky.Ticky.iphone.watch;
 				PRODUCT_NAME = Ticky;
 				SDKROOT = watchos;
-				SKIP_INSTALL = NO;
+				SKIP_INSTALL = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = 4;
