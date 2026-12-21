@@ -9,10 +9,22 @@
             "value": "Connect headphones"
           }
         },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ヘッドホンを接続してください"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "请连接耳机"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請連接耳機"
           }
         }
       }
@@ -25,7 +37,19 @@
             "value": "Back"
           }
         },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "戻る"
+          }
+        },
         "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "返回"
+          }
+        },
+        "zh-Hant": {
           "stringUnit": {
             "state": "translated",
             "value": "返回"
@@ -41,7 +65,19 @@
             "value": "Cancel"
           }
         },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キャンセル"
+          }
+        },
         "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消"
+          }
+        },
+        "zh-Hant": {
           "stringUnit": {
             "state": "translated",
             "value": "取消"
@@ -57,7 +93,19 @@
             "value": "Done"
           }
         },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完了"
+          }
+        },
         "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完成"
+          }
+        },
+        "zh-Hant": {
           "stringUnit": {
             "state": "translated",
             "value": "完成"
@@ -73,10 +121,22 @@
             "value": "%lld min"
           }
         },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld分"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "%lld 分钟"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 分鐘"
           }
         }
       }
@@ -89,10 +149,22 @@
             "value": "Retry"
           }
         },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再試行"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "重试"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重試"
           }
         }
       }
@@ -105,7 +177,19 @@
             "value": "spm"
           }
         },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "spm"
+          }
+        },
         "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "spm"
+          }
+        },
+        "zh-Hant": {
           "stringUnit": {
             "state": "translated",
             "value": "spm"
@@ -121,10 +205,22 @@
             "value": "Connect Apple Watch to view live workout data"
           }
         },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Watchを接続すると、リアルタイムのデータを表示"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "连接 Apple Watch 后可查看实时运动数据"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "連接 Apple Watch 後可查看即時運動資料"
           }
         }
       }
@@ -137,10 +233,22 @@
             "value": "Apple Watch connection lost. Showing last data"
           }
         },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Watchとの接続が切れました。最後のデータを表示中"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "Apple Watch 连接中断，显示最后数据"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Watch 連線中斷，顯示最後的資料"
           }
         }
       }
@@ -154,10 +262,22 @@
             "value": "Couldn’t open Ticky on Apple Watch. This workout will continue."
           }
         },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple WatchでTickyを開けませんでした。このワークアウトはそのまま続行します"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "未能在 Apple Watch 上打开，本次运动继续"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未能在 Apple Watch 上開啟，本次運動繼續"
           }
         }
       }
@@ -171,10 +291,22 @@
             "value": "Couldn’t save to Health"
           }
         },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ヘルスケアに保存できませんでした"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "无法写入健康数据"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法寫入健康資料"
           }
         }
       }
@@ -188,10 +320,22 @@
             "value": "Distance"
           }
         },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "距離"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "距离"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "距離"
           }
         }
       }
@@ -205,7 +349,19 @@
             "value": "Energy"
           }
         },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エネルギー"
+          }
+        },
         "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "能量"
+          }
+        },
+        "zh-Hant": {
           "stringUnit": {
             "state": "translated",
             "value": "能量"
@@ -222,10 +378,22 @@
             "value": "Heart rate"
           }
         },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "心拍数"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "实时心率"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "即時心率"
           }
         }
       }
@@ -239,7 +407,19 @@
             "value": "Pace"
           }
         },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ペース"
+          }
+        },
         "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配速"
+          }
+        },
+        "zh-Hant": {
           "stringUnit": {
             "state": "translated",
             "value": "配速"
@@ -256,7 +436,19 @@
             "value": "bpm"
           }
         },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "bpm"
+          }
+        },
         "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "次/分"
+          }
+        },
+        "zh-Hant": {
           "stringUnit": {
             "state": "translated",
             "value": "次/分"
@@ -273,7 +465,19 @@
             "value": "kcal"
           }
         },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "kcal"
+          }
+        },
         "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "千卡"
+          }
+        },
+        "zh-Hant": {
           "stringUnit": {
             "state": "translated",
             "value": "千卡"
@@ -290,7 +494,19 @@
             "value": "km"
           }
         },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "km"
+          }
+        },
         "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "公里"
+          }
+        },
+        "zh-Hant": {
           "stringUnit": {
             "state": "translated",
             "value": "公里"
@@ -307,7 +523,19 @@
             "value": "/km"
           }
         },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "/km"
+          }
+        },
         "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "/公里"
+          }
+        },
+        "zh-Hant": {
           "stringUnit": {
             "state": "translated",
             "value": "/公里"
@@ -323,10 +551,22 @@
             "value": "End the current workout before restoring a configuration."
           }
         },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定を復元する前に、現在のワークアウトを終了してください"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "请先结束当前运动后再恢复配置。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請先結束目前的運動，再恢復設定。"
           }
         }
       }
@@ -339,10 +579,22 @@
             "value": "Fixed cadence · %lld spm"
           }
         },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "固定ケイデンス · %lld spm"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "单段 · %lld spm"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "單段 · %lld spm"
           }
         }
       }
@@ -355,10 +607,22 @@
             "value": "View full history in Health"
           }
         },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完全な履歴はヘルスケアで確認"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "完整记录在「健康」中查看"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完整記錄在「健康」中查看"
           }
         }
       }
@@ -371,10 +635,22 @@
             "value": "Running preset"
           }
         },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ランニングプリセット · %lldステージ"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "跑步预设 · %lld 段"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跑步預設 · %lld 段"
           }
         }
       }
@@ -387,10 +663,22 @@
             "value": "Stage training"
           }
         },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ステージトレーニング · %lldステージ"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "阶段训练 · %lld 段"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "階段訓練 · %lld 段"
           }
         }
       }
@@ -403,10 +691,22 @@
             "value": "Running preset"
           }
         },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ランニングプリセット"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "跑步预设"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跑步預設"
           }
         }
       }
@@ -419,10 +719,22 @@
             "value": "Stage"
           }
         },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ステージ"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "阶段"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "階段"
           }
         }
       }
@@ -435,10 +747,22 @@
             "value": "%lld stages · %lld min total"
           }
         },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lldステージ · 合計%lld分"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "%lld 个阶段 · 共 %lld 分钟"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 個階段 · 共 %lld 分鐘"
           }
         }
       }
@@ -451,10 +775,22 @@
             "value": "Stage training"
           }
         },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ステージケイデンス"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "阶段步频训练"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "階段步頻訓練"
           }
         }
       }
@@ -467,10 +803,22 @@
             "value": "%lld min"
           }
         },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld分"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "%lld 分钟"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 分鐘"
           }
         }
       }
@@ -483,10 +831,22 @@
             "value": "Off"
           }
         },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "オフ"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "关闭"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "關閉"
           }
         }
       }
@@ -499,10 +859,22 @@
             "value": "Continue workout"
           }
         },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ワークアウトを続ける"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "继续运动"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "繼續運動"
           }
         }
       }
@@ -515,10 +887,22 @@
             "value": "Continue workout?"
           }
         },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ワークアウトを続けますか？"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "要继续运动吗？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要繼續運動嗎？"
           }
         }
       }
@@ -531,10 +915,22 @@
             "value": "%lld seconds remaining"
           }
         },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "残り%lld秒"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "%lld 秒倒计时"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 秒倒數"
           }
         }
       }
@@ -547,10 +943,22 @@
             "value": "End"
           }
         },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "終了"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "结束"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "結束"
           }
         }
       }
@@ -563,10 +971,22 @@
             "value": "End & Save"
           }
         },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "終了して保存"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "结束并保存"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "結束並儲存"
           }
         }
       }
@@ -579,10 +999,22 @@
             "value": "End this workout?"
           }
         },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このワークアウトを終了しますか？"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "结束本次运动？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "結束本次運動？"
           }
         }
       }
@@ -595,10 +1027,22 @@
             "value": "Pause"
           }
         },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一時停止"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "暂停"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暫停"
           }
         }
       }
@@ -611,10 +1055,22 @@
             "value": "Resume"
           }
         },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再開"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "继续"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "繼續"
           }
         }
       }
@@ -627,10 +1083,22 @@
             "value": "Workout saved"
           }
         },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ワークアウトを保存しました"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "运动已保存"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "運動已儲存"
           }
         }
       }
@@ -643,10 +1111,22 @@
             "value": "Stage %lld of %lld"
           }
         },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ステージ %lld/%lld"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "阶段 %lld/%lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "階段 %lld/%lld"
           }
         }
       }
@@ -659,10 +1139,22 @@
             "value": "Stage training complete"
           }
         },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ステージトレーニング完了"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "阶段训练已完成"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "階段訓練已完成"
           }
         }
       }
@@ -676,10 +1168,22 @@
             "value": "Elapsed"
           }
         },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "経過時間"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "已用时"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已用時間"
           }
         }
       }
@@ -693,10 +1197,22 @@
             "value": "Active"
           }
         },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ワークアウト中"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "运动中"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "運動中"
           }
         }
       }
@@ -710,10 +1226,22 @@
             "value": "Paused"
           }
         },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一時停止中"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "已暂停"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已暫停"
           }
         }
       }

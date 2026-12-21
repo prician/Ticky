@@ -49,13 +49,52 @@ final class LocalizationTests: XCTestCase {
         )
     }
 
+    func testCommonCatalogProvidesTraditionalChineseAndJapanese() throws {
+        let traditionalChinese = try localizedBundle("zh-Hant")
+        let japanese = try localizedBundle("ja")
+
+        XCTAssertEqual(
+            traditionalChinese.localizedString(forKey: "workout.pause", value: nil, table: nil),
+            "暫停"
+        )
+        XCTAssertEqual(
+            japanese.localizedString(forKey: "workout.pause", value: nil, table: nil),
+            "一時停止"
+        )
+        XCTAssertEqual(
+            traditionalChinese.localizedString(forKey: "stage.training_title", value: nil, table: nil),
+            "階段步頻訓練"
+        )
+        XCTAssertEqual(
+            japanese.localizedString(forKey: "stage.training_title", value: nil, table: nil),
+            "ステージケイデンス"
+        )
+    }
+
     func testUnsupportedLocalePrefersDevelopmentLanguage() {
         XCTAssertEqual(
             Bundle.preferredLocalizations(
-                from: ["en", "zh-Hans"],
-                forPreferences: ["ja"]
+                from: ["en", "ja", "zh-Hans", "zh-Hant"],
+                forPreferences: ["ko"]
             ).first,
             "en"
+        )
+    }
+
+    func testSupportedLocaleResolvesToItsOwnLocalization() {
+        XCTAssertEqual(
+            Bundle.preferredLocalizations(
+                from: ["en", "ja", "zh-Hans", "zh-Hant"],
+                forPreferences: ["ja-JP"]
+            ).first,
+            "ja"
+        )
+        XCTAssertEqual(
+            Bundle.preferredLocalizations(
+                from: ["en", "ja", "zh-Hans", "zh-Hant"],
+                forPreferences: ["zh-Hant-TW"]
+            ).first,
+            "zh-Hant"
         )
     }
 

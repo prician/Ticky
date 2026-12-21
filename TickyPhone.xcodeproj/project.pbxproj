@@ -266,6 +266,8 @@
 				en,
 				Base,
 				"zh-Hans",
+				ja,
+				"zh-Hant",
 			);
 			mainGroup = E99C8BCA03CDD1C9B3FA5366;
 			packageReferences = (

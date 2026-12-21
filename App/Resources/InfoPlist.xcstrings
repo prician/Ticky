@@ -34,10 +34,22 @@
             "value" : "Read workout distance, active energy, and heart rate to show live workout data."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ワークアウトの距離、エネルギー、心拍数を読み取り、リアルタイムの運動データを表示するために使用します。"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "用于读取跑步距离、动态千卡和心率，并显示实时运动数据。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用於讀取跑步距離、動態千卡與心率，並顯示即時運動資料。"
           }
         }
       }
@@ -51,10 +63,22 @@
             "value" : "Save running workouts to the Health app."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ランニングのワークアウトをヘルスケアAppに保存するために使用します。"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "用于将跑步运动写入「健康」App。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用於將跑步運動寫入「健康」App。"
           }
         }
       }
