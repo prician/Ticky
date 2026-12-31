@@ -49,9 +49,10 @@ final class LocalizationTests: XCTestCase {
         )
     }
 
-    func testCommonCatalogProvidesTraditionalChineseAndJapanese() throws {
+    func testCommonCatalogProvidesTraditionalChineseJapaneseAndKorean() throws {
         let traditionalChinese = try localizedBundle("zh-Hant")
         let japanese = try localizedBundle("ja")
+        let korean = try localizedBundle("ko")
 
         XCTAssertEqual(
             traditionalChinese.localizedString(forKey: "workout.pause", value: nil, table: nil),
@@ -62,6 +63,10 @@ final class LocalizationTests: XCTestCase {
             "一時停止"
         )
         XCTAssertEqual(
+            korean.localizedString(forKey: "workout.pause", value: nil, table: nil),
+            "일시정지"
+        )
+        XCTAssertEqual(
             traditionalChinese.localizedString(forKey: "stage.training_title", value: nil, table: nil),
             "階段步頻訓練"
         )
@@ -69,13 +74,17 @@ final class LocalizationTests: XCTestCase {
             japanese.localizedString(forKey: "stage.training_title", value: nil, table: nil),
             "ステージケイデンス"
         )
+        XCTAssertEqual(
+            korean.localizedString(forKey: "stage.training_title", value: nil, table: nil),
+            "단계별 케이던스"
+        )
     }
 
     func testUnsupportedLocalePrefersDevelopmentLanguage() {
         XCTAssertEqual(
             Bundle.preferredLocalizations(
-                from: ["en", "ja", "zh-Hans", "zh-Hant"],
-                forPreferences: ["ko"]
+                from: ["en", "ja", "ko", "zh-Hans", "zh-Hant"],
+                forPreferences: ["fr"]
             ).first,
             "en"
         )
@@ -84,14 +93,21 @@ final class LocalizationTests: XCTestCase {
     func testSupportedLocaleResolvesToItsOwnLocalization() {
         XCTAssertEqual(
             Bundle.preferredLocalizations(
-                from: ["en", "ja", "zh-Hans", "zh-Hant"],
+                from: ["en", "ja", "ko", "zh-Hans", "zh-Hant"],
                 forPreferences: ["ja-JP"]
             ).first,
             "ja"
         )
         XCTAssertEqual(
             Bundle.preferredLocalizations(
-                from: ["en", "ja", "zh-Hans", "zh-Hant"],
+                from: ["en", "ja", "ko", "zh-Hans", "zh-Hant"],
+                forPreferences: ["ko-KR"]
+            ).first,
+            "ko"
+        )
+        XCTAssertEqual(
+            Bundle.preferredLocalizations(
+                from: ["en", "ja", "ko", "zh-Hans", "zh-Hant"],
                 forPreferences: ["zh-Hant-TW"]
             ).first,
             "zh-Hant"

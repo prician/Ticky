@@ -19,6 +19,12 @@
             "value" : "spmを下げる"
           }
         },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "spm 낮추기"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -46,6 +52,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "spmを上げる"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "spm 높이기"
           }
         },
         "zh-Hans" : {
@@ -77,6 +89,12 @@
             "value" : "前回"
           }
         },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "최근"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -104,6 +122,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "なし"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "없음"
           }
         },
         "zh-Hans" : {
@@ -135,6 +159,12 @@
             "value" : "%lldステージ"
           }
         },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld단계"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -162,6 +192,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "目標"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "목표"
           }
         },
         "zh-Hans" : {
@@ -193,6 +229,12 @@
             "value" : "タイマー"
           }
         },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "타이머"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -220,6 +262,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "合計"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "총 시간"
           }
         },
         "zh-Hans" : {
@@ -251,6 +299,12 @@
             "value" : "まもなく開始"
           }
         },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "준비하세요"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -278,6 +332,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "設定を切り替えました"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "설정이 복원되었습니다"
           }
         },
         "zh-Hans" : {
@@ -309,6 +369,12 @@
             "value" : "現在のケイデンス"
           }
         },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "현재 케이던스"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -336,6 +402,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "安定"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "안정"
           }
         },
         "zh-Hans" : {
@@ -367,6 +439,12 @@
             "value" : "開始"
           }
         },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "시작"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -394,6 +472,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ワークアウトを開始"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "운동 시작"
           }
         },
         "zh-Hans" : {
@@ -425,6 +509,12 @@
             "value" : "タップで開始 · %lld spmをキープ"
           }
         },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "탭하여 시작 · %lld spm 유지"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -452,6 +542,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "タップで開始 · %lldステージ"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "탭하여 시작 · %lld단계"
           }
         },
         "zh-Hans" : {
@@ -483,6 +579,12 @@
             "value" : "ステージごとに変化"
           }
         },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "단계별로 다름"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -510,6 +612,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Apple Watchのワークアウトを同期しました"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Watch에서 진행 중인 운동을 동기화했습니다"
           }
         },
         "zh-Hans" : {
@@ -541,6 +649,12 @@
             "value" : "%@、%lld回のワークアウト"
           }
         },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@, %lld회 운동"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -568,6 +682,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "今週のリズム"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이번 주 리듬"
           }
         },
         "zh-Hans" : {
@@ -599,6 +719,12 @@
             "value" : "%lld回 · 今日は未実施"
           }
         },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld회 · 오늘 아직 시작 전"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -626,6 +752,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld回 · 今日は実施済み"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld회 · 오늘 운동 완료"
           }
         },
         "zh-Hans" : {
@@ -657,6 +789,12 @@
             "value" : "固定ケイデンス"
           }
         },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "고정 케이던스"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -684,6 +822,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "完了"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "완료"
           }
         },
         "zh-Hans" : {
@@ -715,6 +859,12 @@
             "value" : "時間"
           }
         },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "시간"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -742,6 +892,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ワークアウトはまだありません"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "아직 운동 기록이 없습니다"
           }
         },
         "zh-Hans" : {
@@ -773,6 +929,12 @@
             "value" : "固定ケイデンス %lld"
           }
         },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "고정 케이던스 %lld"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -800,6 +962,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "未完了"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "미완료"
           }
         },
         "zh-Hans" : {
@@ -831,6 +999,12 @@
             "value" : "この設定で開始"
           }
         },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 설정으로 시작"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -858,6 +1032,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ステージ %lld/%lld"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "단계 %lld/%lld"
           }
         },
         "zh-Hans" : {
@@ -889,6 +1069,12 @@
             "value" : "ステージ %lld"
           }
         },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "단계 %lld개"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -916,6 +1102,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "時間とステータスで振り返る"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "시간과 상태별 운동"
           }
         },
         "zh-Hans" : {
@@ -947,6 +1139,12 @@
             "value" : "ワークアウト履歴"
           }
         },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "운동 기록"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -974,6 +1172,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "今週はまだワークアウトがありません"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이번 주에는 아직 운동이 없습니다"
           }
         },
         "zh-Hans" : {
@@ -1005,6 +1209,12 @@
             "value" : "今週"
           }
         },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이번 주"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1032,6 +1242,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "昨日より%lld回少ない"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "어제보다 %lld회 적음"
           }
         },
         "zh-Hans" : {
@@ -1063,6 +1279,12 @@
             "value" : "昨日より%lld回多い"
           }
         },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "어제보다 %lld회 많음"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1090,6 +1312,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "今週のワークアウト：%lld回"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이번 주 운동: %lld회"
           }
         },
         "zh-Hans" : {
@@ -1121,6 +1349,12 @@
             "value" : "昨日と同じ"
           }
         },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "어제와 동일"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1148,6 +1382,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld回 · %@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "운동: %lld회 · %@"
           }
         },
         "zh-Hans" : {
@@ -1179,6 +1419,12 @@
             "value" : "ステージを追加"
           }
         },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "단계 추가"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1206,6 +1452,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ステージ%lldのケイデンス"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "단계 %lld 케이던스"
           }
         },
         "zh-Hans" : {
@@ -1237,6 +1489,12 @@
             "value" : "ステージケイデンス · オフ"
           }
         },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "단계별 케이던스 · 꺼짐"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1264,6 +1522,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ステージ%lldの時間"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "단계 %lld 시간"
           }
         },
         "zh-Hans" : {
@@ -1295,6 +1559,12 @@
             "value" : "ステージケイデンスがオン"
           }
         },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "단계별 케이던스 켜짐"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1322,6 +1592,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ステージトレーニング"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "단계 훈련"
           }
         },
         "zh-Hans" : {
@@ -1353,6 +1629,12 @@
             "value" : "分"
           }
         },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "분"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1380,6 +1662,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ステージ%lld"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "단계 %lld"
           }
         },
         "zh-Hans" : {
@@ -1411,6 +1699,12 @@
             "value" : "ステージ%lldを削除"
           }
         },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "단계 %lld 삭제"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1438,6 +1732,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ステージケイデンスの設定"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "단계별 케이던스 훈련 설정"
           }
         },
         "zh-Hans" : {
@@ -1469,6 +1769,12 @@
             "value" : "ステージケイデンスを有効にする"
           }
         },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "단계별 케이던스 훈련 켜기"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1496,6 +1802,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "1〜120分、%lld〜%lld spmで入力してください"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1–120분, %lld–%lld spm을 입력하세요"
           }
         },
         "zh-Hans" : {
@@ -1527,6 +1839,12 @@
             "value" : "ホーム"
           }
         },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "홈"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1554,6 +1872,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "記録"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "기록"
           }
         },
         "zh-Hans" : {
@@ -1585,6 +1909,12 @@
             "value" : "セッションタイマーを閉じる"
           }
         },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "세션 타이머 닫기"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1612,6 +1942,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "タイマーをオフ"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "타이머 끄기"
           }
         },
         "zh-Hans" : {
@@ -1643,6 +1979,12 @@
             "value" : "分"
           }
         },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "분"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1670,6 +2012,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "タイマーなし"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "타이머 없음"
           }
         },
         "zh-Hans" : {
@@ -1701,6 +2049,12 @@
             "value" : "セッションタイマー、%@"
           }
         },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "세션 타이머, %@"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1728,6 +2082,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "セッションタイマー"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "세션 타이머"
           }
         },
         "zh-Hans" : {
@@ -1759,6 +2119,12 @@
             "value" : "未設定"
           }
         },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "설정 안 됨"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1786,6 +2152,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld分にする"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld분 사용"
           }
         },
         "zh-Hans" : {
@@ -1817,6 +2189,12 @@
             "value" : "金"
           }
         },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "금"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1844,6 +2222,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "月"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "월"
           }
         },
         "zh-Hans" : {
@@ -1875,6 +2259,12 @@
             "value" : "土"
           }
         },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "토"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1902,6 +2292,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "日"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "일"
           }
         },
         "zh-Hans" : {
@@ -1933,6 +2329,12 @@
             "value" : "木"
           }
         },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "목"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1960,6 +2362,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "火"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "화"
           }
         },
         "zh-Hans" : {
@@ -1991,6 +2399,12 @@
             "value" : "水"
           }
         },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "수"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2018,6 +2432,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "固定ケイデンスを調整"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "고정 케이던스 조정"
           }
         },
         "zh-Hans" : {
@@ -2049,6 +2469,12 @@
             "value" : "このステージのケイデンスのみ調整"
           }
         },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 단계의 케이던스만 조정"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2076,6 +2502,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "セッションタイマーが終了しました"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "세션 타이머 완료"
           }
         },
         "zh-Hans" : {

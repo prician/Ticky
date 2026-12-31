@@ -147,6 +147,7 @@
 				Base,
 				"zh-Hans",
 				ja,
+				ko,
 				"zh-Hant",
 			);
 			mainGroup = A50000000000000000000001;
